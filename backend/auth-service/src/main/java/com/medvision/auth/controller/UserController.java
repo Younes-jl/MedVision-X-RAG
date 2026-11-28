@@ -50,9 +50,13 @@ public class UserController {
         return ResponseEntity.ok(userService.update(id, request));
     }
 
-    @PatchMapping("/{id}/active")
+    @PatchMapping({"/{id}/active", "/{id}/enabled"})
     public ResponseEntity<UserResponse> setActive(@PathVariable Long id,
-                                                  @RequestParam boolean active) {
-        return ResponseEntity.ok(userService.setActive(id, active));
+                                                  @RequestParam(required = false) Boolean active,
+                                                  @RequestParam(required = false) Boolean enabled) {
+        boolean targetState = active != null
+                ? active
+                : (enabled != null ? enabled : !userService.findById(id).active());
+        return ResponseEntity.ok(userService.setActive(id, targetState));
     }
 }

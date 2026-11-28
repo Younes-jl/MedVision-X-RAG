@@ -4,11 +4,13 @@ import com.medvision.exam.client.PatientLookupService;
 import com.medvision.exam.dto.ExamRequest;
 import com.medvision.exam.dto.ExamResponse;
 import com.medvision.exam.dto.ImageResponse;
+import com.medvision.exam.dto.PatientSummaryDto;
 import com.medvision.exam.entity.ExamStatus;
 import com.medvision.exam.entity.MedicalExam;
 import com.medvision.exam.entity.MedicalImage;
 import com.medvision.exam.exception.ExamNotFoundException;
 import com.medvision.exam.exception.InvalidImageException;
+import com.medvision.exam.exception.PatientArchivedException;
 import com.medvision.exam.mapper.ExamMapper;
 import com.medvision.exam.repository.MedicalExamRepository;
 import com.medvision.exam.repository.MedicalImageRepository;
@@ -48,7 +50,10 @@ public class ExamService {
     }
 
     public ExamResponse create(ExamRequest request, String createdBy) {
-        patientLookupService.verifyPatientExists(request.patientId());
+        PatientSummaryDto patient = patientLookupService.verifyPatientExists(request.patientId());
+        if (patient != null && patient.archived()) {
+            throw new PatientArchivedException(request.patientId());
+        }
         return persistExam(request, createdBy);
     }
 
@@ -134,6 +139,25 @@ public class ExamService {
     public ImagePayload loadImageContent(Long imageId) {
         MedicalImage image = imageRepository.findById(imageId)
                 .orElseThrow(() -> new InvalidImageException("Image introuvable : " + imageId));
+        return readImageFromDisk(image);
+    }
+
+    @Transactional(readOnly = true)
+    public ImagePayload loadLatestImageByExam(Long examId) {
+        MedicalExam exam = examRepository.findById(examId)
+                .orElseThrow(() -> new ExamNotFoundException(examId));
+        if (exam.getImages().isEmpty()) {
+            throw new InvalidImageException("Aucune radiographie associée à l'examen : " + examId);
+        }
+        return readImageFromDisk(exam.getImages().get(0));
+    }
+
+    @Transactional(readOnly = true)
+    public long countExams() {
+        return examRepository.count();
+    }
+
+    private ImagePayload readImageFromDisk(MedicalImage image) {
         Path path = Path.of(image.getStoragePath()).normalize();
         try {
             return new ImagePayload(Files.readAllBytes(path), image.getContentType(), image.getOriginalFilename());

@@ -118,7 +118,7 @@
             "body": {
               "mode": "formdata",
               "formdata": [
-                { "key": "file", "type": "file", "src": "" }
+                { "key": "file", "type": "file", "src": "postman/sample-xray.png" }
               ]
             },
             "url": "{{gateway_url}}/api/exams/{{exam_id}}/images"

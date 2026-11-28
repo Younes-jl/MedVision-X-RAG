@@ -62,6 +62,14 @@ class ApiGatewayApplicationTests {
                 .expectStatus().isForbidden()
                 .expectBody()
                 .jsonPath("$.status").isEqualTo(403);
+
+        webTestClient.get()
+                .uri("/api/ai/metrics")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + doctorJwt)
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(403);
     }
 
     @Test

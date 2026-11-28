@@ -67,6 +67,12 @@ public class ResilientClientsService {
         return stats == null ? null : stats.get("total");
     }
 
+    @CircuitBreaker(name = "examService", fallbackMethod = "onTryExamCountFallback")
+    public Long tryGetExamTotalCount() {
+        Map<String, Long> stats = examClient.getExamCount();
+        return stats == null ? null : stats.get("total");
+    }
+
     public void tryMarkExamAnalyzed(Long examId) {
         try {
             examClient.updateStatus(examId, "ANALYZED");
@@ -115,6 +121,12 @@ public class ResilientClientsService {
     @SuppressWarnings("unused")
     private Long onTryPatientCountFallback(Throwable ex) {
         log.warn("Fallback patient-service pour le comptage patients : {}", ex.getMessage());
+        return null;
+    }
+
+    @SuppressWarnings("unused")
+    private Long onTryExamCountFallback(Throwable ex) {
+        log.warn("Fallback exam-service pour le comptage examens : {}", ex.getMessage());
         return null;
     }
 }

@@ -14,6 +14,7 @@ import com.medvision.analysis.entity.IdempotencyRecord;
 import com.medvision.analysis.exception.BadRequestException;
 import com.medvision.analysis.exception.IdempotencyConflictException;
 import com.medvision.analysis.exception.ResourceNotFoundException;
+import com.medvision.analysis.exception.UpstreamUnavailableException;
 import com.medvision.analysis.mapper.ResultMapper;
 import com.medvision.analysis.repository.AIModelRepository;
 import com.medvision.analysis.repository.AIResultRepository;
@@ -96,7 +97,22 @@ public class AnalysisService {
         String base64Image = Base64.getEncoder().encodeToString(imageBytes);
 
         long t0 = System.currentTimeMillis();
-        AiPredictResponse prediction = clients.predictOrThrow(base64Image);
+        AiPredictResponse prediction;
+        try {
+            prediction = clients.predictOrThrow(base64Image);
+        } catch (UpstreamUnavailableException aiEx) {
+            long elapsedMs = System.currentTimeMillis() - t0;
+            log.error("Service IA indisponible pour l'examen {} : {}", examId, aiEx.getMessage());
+            persistenceService.saveFailedAnalysis(
+                    examId, exam.patientId(), aiEx.getMessage(), elapsedMs);
+            throw aiEx;
+        } catch (Exception aiEx) {
+            long elapsedMs = System.currentTimeMillis() - t0;
+            log.error("Service IA indisponible pour l'examen {} : {}", examId, aiEx.getMessage());
+            persistenceService.saveFailedAnalysis(
+                    examId, exam.patientId(), aiEx.getMessage(), elapsedMs);
+            throw new UpstreamUnavailableException("ai-service", aiEx);
+        }
         long elapsedMs = System.currentTimeMillis() - t0;
 
         ResultResponse saved;
@@ -161,24 +177,29 @@ public class AnalysisService {
             warnings.add("patient-service indisponible ou patient absent");
         }
 
+        boolean partial = !warnings.isEmpty();
         return new ResultDetailsResponse(
                 result,
                 exam.orElse(null),
                 patient.orElse(null),
-                warnings
+                warnings,
+                partial
         );
     }
 
     public DashboardSummaryResponse getDashboardSummary() {
         List<AIResult> allResults = resultRepository.findAllByOrderByCreatedAtDescIdDesc();
-        long total = allResults.size();
-        long pneumoniaCount = allResults.stream()
+        List<AIResult> completedResults = allResults.stream()
+                .filter(r -> !"FAILED".equalsIgnoreCase(r.getStatus()))
+                .toList();
+        long total = completedResults.size();
+        long pneumoniaCount = completedResults.stream()
                 .filter(r -> "PNEUMONIA".equalsIgnoreCase(r.getPrediction()))
                 .count();
-        long normalCount = allResults.stream()
+        long normalCount = completedResults.stream()
                 .filter(r -> "NORMAL".equalsIgnoreCase(r.getPrediction()))
                 .count();
-        double avgConfidence = allResults.stream()
+        double avgConfidence = completedResults.stream()
                 .mapToDouble(AIResult::getConfidence)
                 .average()
                 .orElse(0.0);
@@ -187,12 +208,13 @@ public class AnalysisService {
         breakdown.put("PNEUMONIA", pneumoniaCount);
         breakdown.put("NORMAL", normalCount);
 
-        List<ResultResponse> recent = allResults.stream()
+        List<ResultResponse> recent = completedResults.stream()
                 .limit(10)
                 .map(mapper::toResponse)
                 .toList();
 
         Long totalPatients = clients.tryGetPatientTotalCount();
+        Long totalExams = clients.tryGetExamTotalCount();
 
         return new DashboardSummaryResponse(
                 total,
@@ -200,6 +222,7 @@ public class AnalysisService {
                 normalCount,
                 Math.round(avgConfidence * 10000.0) / 10000.0,
                 totalPatients,
+                totalExams,
                 breakdown,
                 recent
         );

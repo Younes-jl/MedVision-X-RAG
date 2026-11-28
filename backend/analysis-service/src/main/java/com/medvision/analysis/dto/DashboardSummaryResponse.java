@@ -9,6 +9,7 @@ public record DashboardSummaryResponse(
         long normalCount,
         double averageConfidence,
         Long totalPatients,
+        Long totalExams,
         Map<String, Long> predictionBreakdown,
         List<ResultResponse> recentResults
 ) {

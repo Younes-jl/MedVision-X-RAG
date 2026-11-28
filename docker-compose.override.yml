@@ -1,0 +1,38 @@
+# ============================================================================
+# Override développement — docker compose up charge automatiquement ce fichier.
+# En production (CI / VPS), lancez :
+#   docker compose -f docker-compose.yml up
+# ============================================================================
+services:
+  postgres-auth:
+    ports: ["5441:5432"]
+  postgres-patient:
+    ports: ["5442:5432"]
+  postgres-exam:
+    ports: ["5443:5432"]
+  postgres-analysis:
+    ports: ["5444:5432"]
+  rabbitmq:
+    ports: ["5672:5672", "15672:15672"]
+  mailpit:
+    ports: ["1025:1025", "8025:8025"]
+  config-server:
+    ports: ["8888:8888"]
+  eureka-server:
+    ports: ["8761:8761"]
+  auth-service:
+    ports: ["8081:8081"]
+  patient-service:
+    ports: ["8082:8082"]
+  exam-service:
+    ports: ["8083:8083"]
+  analysis-service:
+    ports: ["8084:8084"]
+  notification-service:
+    ports: ["8085:8085"]
+  ai-service:
+    ports: ["8000:8000"]
+  api-gateway:
+    ports: ["8080:8080"]
+  frontend:
+    ports: ["8088:80"]

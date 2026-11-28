@@ -4,6 +4,7 @@ import com.medvision.patient.dto.PatientRequest;
 import com.medvision.patient.dto.PatientResponse;
 import com.medvision.patient.service.PatientService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,9 +25,12 @@ import java.util.Map;
 public class PatientController {
 
     private final PatientService service;
+    private final String serverPort;
 
-    public PatientController(PatientService service) {
+    public PatientController(PatientService service,
+                             @Value("${server.port:8082}") String serverPort) {
         this.service = service;
+        this.serverPort = serverPort;
     }
 
     @PostMapping
@@ -54,6 +58,14 @@ public class PatientController {
     @GetMapping("/count")
     public ResponseEntity<Map<String, Long>> count() {
         return ResponseEntity.ok(service.countStats());
+    }
+
+    @GetMapping("/instance")
+    public ResponseEntity<Map<String, String>> instance() {
+        return ResponseEntity.ok(Map.of(
+                "service", "patient-service",
+                "port", serverPort
+        ));
     }
 
     @PutMapping("/{id}")

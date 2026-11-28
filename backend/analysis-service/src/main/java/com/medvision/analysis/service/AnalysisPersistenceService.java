@@ -74,4 +74,22 @@ public class AnalysisPersistenceService {
 
         return mapper.toResponse(saved);
     }
+
+    @Transactional
+    public ResultResponse saveFailedAnalysis(Long examId,
+                                             Long patientId,
+                                             String reason,
+                                             long elapsedMs) {
+        AIResult failed = new AIResult();
+        failed.setExamId(examId);
+        failed.setPatientId(patientId);
+        failed.setModelName("unavailable");
+        failed.setModelVersion("N/A");
+        failed.setPrediction("FAILED");
+        failed.setConfidence(0.0);
+        failed.setStatus("FAILED");
+        failed.setExplanation("Service IA indisponible : " + reason);
+        failed.setProcessingTimeMs(Math.max(1L, elapsedMs));
+        return mapper.toResponse(resultRepository.save(failed));
+    }
 }

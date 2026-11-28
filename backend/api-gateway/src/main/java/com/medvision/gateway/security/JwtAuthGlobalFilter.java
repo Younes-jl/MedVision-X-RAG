@@ -77,7 +77,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         }
 
         String role = String.valueOf(claims.get("role"));
-        if (path.startsWith("/api/users") && !"ADMIN".equalsIgnoreCase(role)) {
+        if ((path.startsWith("/api/users") || path.startsWith("/api/ai")) && !"ADMIN".equalsIgnoreCase(role)) {
             return reject(exchange, HttpStatus.FORBIDDEN, "Accès réservé aux administrateurs");
         }
 

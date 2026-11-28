@@ -6,6 +6,7 @@ public record ResultDetailsResponse(
         ResultResponse result,
         ExamSummaryDto exam,
         PatientSummaryDto patient,
-        List<String> warnings
+        List<String> warnings,
+        boolean partial
 ) {
 }
