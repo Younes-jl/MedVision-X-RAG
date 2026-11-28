@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: notification-service
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+
+app:
+  rabbitmq:
+    exchange: ${RABBIT_EXCHANGE:medvision.events}
+    routing-key: ${RABBIT_ROUTING_KEY:analysis.completed}
+    queue: ${RABBIT_QUEUE:medvision.notifications.queue}
+  mail:
+    from: ${MAIL_FROM:noreply@medvision.local}
+    default-recipient: ${NOTIFICATION_EMAIL:radiology@medvision.local}
