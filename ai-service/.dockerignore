@@ -1,0 +1,7 @@
+.venv
+models/*.pt
+models/*.pth
+models/*.npy
+__pycache__
+*.pyc
+.pytest_cache
