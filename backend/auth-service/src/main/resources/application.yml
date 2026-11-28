@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: auth-service
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+
+jwt:
+  secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+  expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
+
+app:
+  admin-password: ${ADMIN_PASSWORD:admin123}
