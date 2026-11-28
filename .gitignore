@@ -1,0 +1,26 @@
+# Java / Maven
+target/
+.idea/
+*.iml
+
+# Node
+node_modules/
+dist/
+
+# Python
+__pycache__/
+.venv/
+*.pyc
+
+# Secrets et gros fichiers : JAMAIS dans Git
+.env
+*.pt
+*.pth
+*.npy
+data/
+ai-service/models/*.pt
+ai-service/models/*.pth
+ai-service/models/*.npy
+
+# Divers
+.DS_Store
