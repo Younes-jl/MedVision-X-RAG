@@ -9,7 +9,6 @@ services:
       POSTGRES_DB: auth_db
       POSTGRES_USER: auth
       POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-auth_pw}
-    ports: ["5441:5432"]
     volumes: ["auth_data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auth -d auth_db"]
@@ -23,7 +22,6 @@ services:
       POSTGRES_DB: patient_db
       POSTGRES_USER: patient
       POSTGRES_PASSWORD: ${PATIENT_DB_PASSWORD:-patient_pw}
-    ports: ["5442:5432"]
     volumes: ["patient_data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U patient -d patient_db"]
@@ -37,7 +35,6 @@ services:
       POSTGRES_DB: exam_db
       POSTGRES_USER: exam
       POSTGRES_PASSWORD: ${EXAM_DB_PASSWORD:-exam_pw}
-    ports: ["5443:5432"]
     volumes: ["exam_data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U exam -d exam_db"]
@@ -51,7 +48,6 @@ services:
       POSTGRES_DB: analysis_db
       POSTGRES_USER: analysis
       POSTGRES_PASSWORD: ${ANALYSIS_DB_PASSWORD:-analysis_pw}
-    ports: ["5444:5432"]
     volumes: ["analysis_data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U analysis -d analysis_db"]
@@ -64,7 +60,6 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBIT_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-guest}
-    ports: ["5672:5672", "15672:15672"]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -73,12 +68,10 @@ services:
 
   mailpit:
     image: axllent/mailpit
-    ports: ["1025:1025", "8025:8025"]
 
   config-server:
     build: ./backend/config-server
     restart: unless-stopped
-    ports: ["8888:8888"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8888/actuator/health"]
       interval: 10s
@@ -89,7 +82,6 @@ services:
   eureka-server:
     build: ./backend/eureka-server
     restart: unless-stopped
-    ports: ["8761:8761"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
       interval: 10s
@@ -107,7 +99,7 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
-    ports: ["8081:8081"]
+    # Pas de ports exposés en production — tout passe par la gateway
     environment:
       <<: *spring-common
       DB_HOST: postgres-auth
@@ -133,7 +125,7 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
-    ports: ["8082:8082"]
+    # Pas de ports exposés en production
     environment:
       <<: *spring-common
       DB_HOST: postgres-patient
@@ -157,7 +149,7 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
-    ports: ["8083:8083"]
+    # Pas de ports exposés en production
     environment:
       <<: *spring-common
       DB_HOST: postgres-exam
@@ -186,7 +178,7 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
-    ports: ["8084:8084"]
+    # Pas de ports exposés en production
     environment:
       <<: *spring-common
       DB_HOST: postgres-analysis
@@ -213,7 +205,7 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
-    ports: ["8085:8085"]
+    # Pas de ports exposés en production
     environment:
       <<: *spring-common
       MAIL_HOST: mailpit
@@ -234,7 +226,7 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-    ports: ["8000:8000"]
+    # Pas de ports exposés en production
     environment:
       PORT: 8000
       HOST_NAME: ai-service
@@ -270,7 +262,7 @@ services:
         condition: service_healthy
       analysis-service:
         condition: service_healthy
-    ports: ["8080:8080"]
+    # Pas de ports exposés en production — le frontend proxy vers la gateway
     environment:
       <<: *spring-common
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret-change-me}
@@ -287,7 +279,7 @@ services:
     depends_on:
       api-gateway:
         condition: service_healthy
-    ports: ["8088:80"]
+    ports: ["127.0.0.1:8088:80"]
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
       interval: 15s
