@@ -1,0 +1,187 @@
+package com.medvision.analysis.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = "ai_results")
+public class AIResult {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "exam_id", nullable = false)
+    private Long examId;
+
+    @Column(name = "patient_id", nullable = false)
+    private Long patientId;
+
+    @Column(name = "model_name", nullable = false, length = 64)
+    private String modelName;
+
+    @Column(name = "model_version", nullable = false, length = 64)
+    private String modelVersion;
+
+    @Column(nullable = false, length = 32)
+    private String prediction;
+
+    @Column(nullable = false)
+    private double confidence;
+
+    @Column(nullable = false, length = 32)
+    private String status;
+
+    @Column(name = "heatmap_base64", columnDefinition = "TEXT")
+    private String heatmapBase64;
+
+    @Column(name = "heatmap_region", length = 120)
+    private String heatmapRegion;
+
+    @Column(columnDefinition = "TEXT")
+    private String explanation;
+
+    @Column(name = "verification_status", length = 64)
+    private String verificationStatus;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ai_model_id")
+    private AIModel aiModel;
+
+    @Column(name = "processing_time_ms", nullable = false)
+    private long processingTimeMs;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @PrePersist
+    void onCreate() {
+        this.createdAt = Instant.now();
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public Long getExamId() {
+        return examId;
+    }
+
+    public void setExamId(Long examId) {
+        this.examId = examId;
+    }
+
+    public Long getPatientId() {
+        return patientId;
+    }
+
+    public void setPatientId(Long patientId) {
+        this.patientId = patientId;
+    }
+
+    public String getModelName() {
+        return modelName;
+    }
+
+    public void setModelName(String modelName) {
+        this.modelName = modelName;
+    }
+
+    public String getModelVersion() {
+        return modelVersion;
+    }
+
+    public void setModelVersion(String modelVersion) {
+        this.modelVersion = modelVersion;
+    }
+
+    public String getPrediction() {
+        return prediction;
+    }
+
+    public void setPrediction(String prediction) {
+        this.prediction = prediction;
+    }
+
+    public double getConfidence() {
+        return confidence;
+    }
+
+    public void setConfidence(double confidence) {
+        this.confidence = confidence;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public String getHeatmapBase64() {
+        return heatmapBase64;
+    }
+
+    public void setHeatmapBase64(String heatmapBase64) {
+        this.heatmapBase64 = heatmapBase64;
+    }
+
+    public String getHeatmapRegion() {
+        return heatmapRegion;
+    }
+
+    public void setHeatmapRegion(String heatmapRegion) {
+        this.heatmapRegion = heatmapRegion;
+    }
+
+    public String getExplanation() {
+        return explanation;
+    }
+
+    public void setExplanation(String explanation) {
+        this.explanation = explanation;
+    }
+
+    public String getVerificationStatus() {
+        return verificationStatus;
+    }
+
+    public void setVerificationStatus(String verificationStatus) {
+        this.verificationStatus = verificationStatus;
+    }
+
+    public AIModel getAiModel() {
+        return aiModel;
+    }
+
+    public void setAiModel(AIModel aiModel) {
+        this.aiModel = aiModel;
+    }
+
+    public long getProcessingTimeMs() {
+        return processingTimeMs;
+    }
+
+    public void setProcessingTimeMs(long processingTimeMs) {
+        this.processingTimeMs = processingTimeMs;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+}

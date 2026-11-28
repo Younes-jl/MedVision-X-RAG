@@ -18,5 +18,8 @@
         <module>patient-service</module>
         <module>auth-service</module>
         <module>api-gateway</module>
+        <module>exam-service</module>
+        <module>analysis-service</module>
+        <module>notification-service</module>
     </modules>
 </project>

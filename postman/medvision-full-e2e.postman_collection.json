@@ -1,0 +1,239 @@
+{
+  "info": {
+    "name": "MedVision AI — Parcours E2E Complet (V1 → V6)",
+    "description": "Collection Postman complète couvrant Infrastructure, Auth JWT, Patients, Examens/Upload, Orchestration IA (Idempotence + Agrégation), Dashboard et Notifications.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gateway_url", "value": "http://localhost:8080" },
+    { "key": "config_url", "value": "http://localhost:8888" },
+    { "key": "eureka_url", "value": "http://localhost:8761" },
+    { "key": "jwt_token", "value": "" },
+    { "key": "patient_id", "value": "1" },
+    { "key": "exam_id", "value": "1" },
+    { "key": "result_id", "value": "1" },
+    { "key": "idempotency_key", "value": "postman-e2e-0001" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth & Gateway",
+      "item": [
+        {
+          "name": "Login Admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('jwt_token', body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+            },
+            "url": "{{gateway_url}}/api/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Patient & Exam Workflow",
+      "item": [
+        {
+          "name": "Create Patient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Patient Created 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('patient_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Amine\",\n  \"lastName\": \"Bennani\",\n  \"birthYear\": 1984,\n  \"gender\": \"M\"\n}"
+            },
+            "url": "{{gateway_url}}/api/patients"
+          }
+        },
+        {
+          "name": "Create Exam (Feign -> patient-service)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Exam Created 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Status PENDING_IMAGE', () => pm.expect(pm.response.json().status).to.eql('PENDING_IMAGE'));",
+                  "pm.collectionVariables.set('exam_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": {{patient_id}},\n  \"modality\": \"CHEST_XRAY\",\n  \"clinicalNotes\": \"Contrôle pulmonaire\"\n}"
+            },
+            "url": "{{gateway_url}}/api/exams"
+          }
+        },
+        {
+          "name": "Upload X-Ray Image (select PNG/JPEG file)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Image Uploaded 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{gateway_url}}/api/exams/{{exam_id}}/images"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. AI Orchestration, Idempotence & Aggregation",
+      "item": [
+        {
+          "name": "Run Analysis (1st call -> 201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Analysis 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('result_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "url": "{{gateway_url}}/api/exams/{{exam_id}}/analyze"
+          }
+        },
+        {
+          "name": "Replay Analysis Same Idempotency-Key (2nd call -> 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Idempotent Replay 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Same Result ID', () => pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get('result_id'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "url": "{{gateway_url}}/api/exams/{{exam_id}}/analyze"
+          }
+        },
+        {
+          "name": "Result Details Aggregation (3 services)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Details 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has result, exam, patient', () => {",
+                  "  pm.expect(body.result).to.be.an('object');",
+                  "  pm.expect(body.exam).to.be.an('object');",
+                  "  pm.expect(body.patient).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{gateway_url}}/api/results/{{result_id}}/details"
+          }
+        },
+        {
+          "name": "Dashboard Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dashboard 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{gateway_url}}/api/dashboard/summary"
+          }
+        },
+        {
+          "name": "Recent Email Notifications (RabbitMQ -> Mailpit)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Notifications 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{gateway_url}}/api/notifications"
+          }
+        }
+      ]
+    }
+  ]
+}

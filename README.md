@@ -10,9 +10,10 @@
 | Microservice d'inférence FastAPI | `ai-service/` | ✅ API complète (`/api/ai/predict`, `/health`, `/model-info`, `/metrics`, Grad-CAM) |
 | Infrastructure dev (DBs, RabbitMQ, Mailpit) | `docker/` | ✅ `docker/docker-compose.dev.yml` prêt |
 | Documentation & Architecture | `docs/` | 🔄 [ARCHITECTURE.md](docs/ARCHITECTURE.md) ajouté (diagrammes UML à finaliser) |
-| Microservices Spring Boot | `backend/` | 🔄 `config-server`, `eureka-server`, `patient-service`, `auth-service`, `api-gateway` prêts & testés (V1–V2) ; `exam`/`analysis`/`notification` à venir |
+| Microservices Spring Boot | `backend/` | ✅ 8/8 services (`config`, `eureka`, `patient`, `auth`, `gateway`, `exam`, `analysis`, `notification`) compilés & testés (V1–V6) |
 | Frontend React | `frontend/` | 🔲 À créer |
-| Collection Postman | `postman/` | 🔄 [medvision-v1-v2.postman_collection.json](postman/medvision-v1-v2.postman_collection.json) |
+| Collection Postman | `postman/` | ✅ [V1–V2](postman/medvision-v1-v2.postman_collection.json) & [E2E complet](postman/medvision-full-e2e.postman_collection.json) |
+| CI GitHub Actions | `.github/` | ✅ [ci.yml](.github/workflows/ci.yml) (Maven + FastAPI pytest) |
 
 ## Prérequis
 
@@ -52,9 +53,9 @@ docker compose -f docker-compose.dev.yml up -d
 - Mailpit UI : `http://localhost:8025`
 - PostgreSQL : ports `5441` (`auth_db`), `5442` (`patient_db`), `5443` (`exam_db`), `5444` (`analysis_db`)
 
-## Lancement backend Spring Boot (V1–V2)
+## Lancement backend Spring Boot (V1–V6)
 
-Après avoir démarré `docker/docker-compose.dev.yml`, compiler et tester tous les microservices :
+Après avoir démarré `docker/docker-compose.dev.yml`, compiler et tester les 8 microservices :
 
 ```powershell
 cd backend
@@ -64,8 +65,8 @@ mvn -B clean verify
 Ordre de démarrage local :
 1. `config-server` (`:8888`)
 2. `eureka-server` (`:8761`)
-3. `auth-service` (`:8081`), `patient-service` (`:8082`)
-4. `api-gateway` (`:8080`)
+3. Services métier : `auth-service` (`:8081`), `patient-service` (`:8082`), `exam-service` (`:8083`), `analysis-service` (`:8084`), `notification-service` (`:8085`)
+4. `api-gateway` (`:8080`) + `ai-service` (`:8000`)
 
 ## Jeu de données
 

@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: exam-service
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+
+images:
+  dir: ${IMAGE_DIR:./data/images}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        ignore-exceptions:
+          - feign.FeignException.NotFound
+    instances:
+      patientService:
+        base-config: default
+  retry:
+    instances:
+      patientService:
+        max-attempts: 3
+        wait-duration: 300ms
+        ignore-exceptions:
+          - feign.FeignException.NotFound
