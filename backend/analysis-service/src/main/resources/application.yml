@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: analysis-service
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}
+
+app:
+  rabbitmq:
+    exchange: ${RABBIT_EXCHANGE:medvision.events}
+    routing-key: ${RABBIT_ROUTING_KEY:analysis.completed}
+    queue: ${RABBIT_QUEUE:medvision.notifications.queue}
+  notification:
+    default-recipient: ${NOTIFICATION_EMAIL:radiology@medvision.local}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        ignore-exceptions:
+          - feign.FeignException.NotFound
+    instances:
+      examService:
+        base-config: default
+      patientService:
+        base-config: default
+      aiService:
+        base-config: default
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 300ms
+        ignore-exceptions:
+          - feign.FeignException.NotFound
+    instances:
+      examService:
+        base-config: default
+      patientService:
+        base-config: default
+      aiService:
+        max-attempts: 2
+        wait-duration: 500ms

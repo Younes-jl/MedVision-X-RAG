@@ -1,0 +1,160 @@
+package com.medvision.analysis.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.medvision.analysis.client.AiInferenceClient;
+import com.medvision.analysis.client.ExamClient;
+import com.medvision.analysis.client.PatientClient;
+import com.medvision.analysis.dto.AiPredictRequest;
+import com.medvision.analysis.dto.AiPredictResponse;
+import com.medvision.analysis.dto.AnalysisCompletedEvent;
+import com.medvision.analysis.dto.ExamSummaryDto;
+import com.medvision.analysis.dto.PatientSummaryDto;
+import com.medvision.analysis.repository.AIResultRepository;
+import com.medvision.analysis.repository.IdempotencyRecordRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.time.Instant;
+import java.util.Map;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AnalysisControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private AIResultRepository resultRepository;
+
+    @Autowired
+    private IdempotencyRecordRepository idempotencyRepository;
+
+    @MockitoBean
+    private ExamClient examClient;
+
+    @MockitoBean
+    private PatientClient patientClient;
+
+    @MockitoBean
+    private AiInferenceClient aiInferenceClient;
+
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
+
+    @BeforeEach
+    void cleanDb() {
+        idempotencyRepository.deleteAll();
+        resultRepository.deleteAll();
+    }
+
+    @Test
+    void analyzeOrchestratesServicesEnforcesIdempotenceAndPublishesEvent() throws Exception {
+        when(examClient.getExamById(10L)).thenReturn(
+                new ExamSummaryDto(10L, 1L, Instant.now(), "CHEST_XRAY", "Fièvre", "READY_FOR_ANALYSIS", 55L));
+        when(examClient.getImageBytes(55L)).thenReturn(new byte[]{1, 2, 3, 4});
+        when(aiInferenceClient.predict(any(AiPredictRequest.class))).thenReturn(
+                new AiPredictResponse("PNEUMONIA", 0.9312, "resnet18", "v1.0", "COMPLETED", "base64img", "lower-right"));
+        when(patientClient.getPatientById(1L)).thenReturn(
+                new PatientSummaryDto(1L, "P-11112222", "Nadia", "Kabbaj", 1990, "F", false));
+        when(patientClient.getPatientCount()).thenReturn(Map.of("total", 4L));
+
+        MvcResult first = mockMvc.perform(post("/api/exams/10/analyze")
+                        .header("Idempotency-Key", "idem-001"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.prediction").value("PNEUMONIA"))
+                .andExpect(jsonPath("$.confidence").value(0.9312))
+                .andExpect(jsonPath("$.modelName").value("resnet18"))
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(first.getResponse().getContentAsString());
+        long resultId = created.get("id").asLong();
+
+        // Replay with identical key must return existing result (200) without re-running AI inference
+        mockMvc.perform(post("/api/exams/10/analyze")
+                        .header("Idempotency-Key", "idem-001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(resultId));
+
+        verify(aiInferenceClient, times(1)).predict(any(AiPredictRequest.class));
+        verify(rabbitTemplate, times(1))
+                .convertAndSend(anyString(), anyString(), any(AnalysisCompletedEvent.class));
+        verify(examClient, times(1)).updateStatus(eq(10L), eq("ANALYZED"));
+
+        // Reusing key on another exam must return 409 Conflict
+        mockMvc.perform(post("/api/exams/11/analyze")
+                        .header("Idempotency-Key", "idem-001"))
+                .andExpect(status().isConflict());
+
+        // Aggregation endpoint combines result + exam + patient
+        mockMvc.perform(get("/api/results/{id}/details", resultId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.id").value(resultId))
+                .andExpect(jsonPath("$.exam.id").value(10))
+                .andExpect(jsonPath("$.patient.patientCode").value("P-11112222"))
+                .andExpect(jsonPath("$.warnings.length()").value(0));
+
+        // Dashboard summary reflects counts
+        mockMvc.perform(get("/api/dashboard/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalAnalyses").value(1))
+                .andExpect(jsonPath("$.pneumoniaCount").value(1))
+                .andExpect(jsonPath("$.totalPatients").value(4));
+    }
+
+    @Test
+    void detailsGracefullyDegradesWhenPatientServiceIsDown() throws Exception {
+        when(examClient.getExamById(20L)).thenReturn(
+                new ExamSummaryDto(20L, 2L, Instant.now(), "CHEST_XRAY", "Contrôle", "READY_FOR_ANALYSIS", 66L));
+        when(examClient.getImageBytes(66L)).thenReturn(new byte[]{5, 6, 7});
+        when(aiInferenceClient.predict(any(AiPredictRequest.class))).thenReturn(
+                new AiPredictResponse("NORMAL", 0.985, "resnet18", "v1.0", "COMPLETED", "hm", "center"));
+        when(patientClient.getPatientById(2L)).thenThrow(new IllegalStateException("patient-service down"));
+
+        MvcResult created = mockMvc.perform(post("/api/exams/20/analyze"))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        long resultId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(get("/api/results/{id}/details", resultId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.prediction").value("NORMAL"))
+                .andExpect(jsonPath("$.patient").doesNotExist())
+                .andExpect(jsonPath("$.warnings.length()").value(1));
+    }
+
+    @Test
+    void analyzeReturns503WhenAiServiceFails() throws Exception {
+        when(examClient.getExamById(30L)).thenReturn(
+                new ExamSummaryDto(30L, 3L, Instant.now(), "CHEST_XRAY", "Test", "READY_FOR_ANALYSIS", 77L));
+        when(examClient.getImageBytes(77L)).thenReturn(new byte[]{8, 9});
+        when(aiInferenceClient.predict(any(AiPredictRequest.class)))
+                .thenThrow(new IllegalStateException("FastAPI timeout"));
+
+        mockMvc.perform(post("/api/exams/30/analyze"))
+                .andExpect(status().isServiceUnavailable());
+    }
+}
