@@ -7,7 +7,7 @@ predictor = CNNPredictor(
 )
 
 # Remplacer par le chemin d'une vraie image
-image_path = "datasets/raw/test/PNEUMONIA/image.png"
+image_path = "datasets/raw/test/PNEUMONIA/fx43.jpg"
 
 # Effectuer la prédiction
 result = predictor.predict_image(image_path)
