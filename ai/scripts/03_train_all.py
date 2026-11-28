@@ -34,11 +34,11 @@ except ImportError:  # pragma: no cover
     from src.models.architectures import build_model
 
 # --- CONFIG ---
-MODELS = ["cnn", "resnet18", "vit_tiny"]
-SEEDS = [42, 43, 44]
-EPOCHS = 10
-PATIENCE = 3
-BATCH_SIZE = 32
+MODELS = [m.strip() for m in os.getenv("MODELS", "cnn,resnet18,vit_tiny").split(",") if m.strip()]
+SEEDS = [int(s.strip()) for s in os.getenv("SEEDS", "42,43,44").split(",") if s.strip()]
+EPOCHS = int(os.getenv("EPOCHS", "10"))
+PATIENCE = int(os.getenv("PATIENCE", "3"))
+BATCH_SIZE = int(os.getenv("BATCH_SIZE", "32"))
 SPLIT_DIR = Path(os.getenv("SPLIT_DIR", "splits"))
 OUT_DIR = Path(os.getenv("OUT_DIR", "."))
 

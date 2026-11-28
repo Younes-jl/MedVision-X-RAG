@@ -56,7 +56,7 @@ def collect_images(root: str) -> pd.DataFrame:
             if not folder.exists():
                 continue
             for img_path in sorted(folder.iterdir()):
-                if img_path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+                if img_path.name.startswith("._") or img_path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
                     continue
                 digest = md5_file(img_path)
                 if digest in seen_hashes:
