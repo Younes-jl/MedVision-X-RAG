@@ -1,19 +1,302 @@
+x-spring-common: &spring-common
+  CONFIG_SERVER_URL: http://config-server:8888
+  EUREKA_URL: http://eureka-server:8761/eureka
+
 services:
+  postgres-auth:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-auth_pw}
+    ports: ["5441:5432"]
+    volumes: ["auth_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth -d auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-patient:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: patient_db
+      POSTGRES_USER: patient
+      POSTGRES_PASSWORD: ${PATIENT_DB_PASSWORD:-patient_pw}
+    ports: ["5442:5432"]
+    volumes: ["patient_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U patient -d patient_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-exam:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: exam_db
+      POSTGRES_USER: exam
+      POSTGRES_PASSWORD: ${EXAM_DB_PASSWORD:-exam_pw}
+    ports: ["5443:5432"]
+    volumes: ["exam_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exam -d exam_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-analysis:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: analysis_db
+      POSTGRES_USER: analysis
+      POSTGRES_PASSWORD: ${ANALYSIS_DB_PASSWORD:-analysis_pw}
+    ports: ["5444:5432"]
+    volumes: ["analysis_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analysis -d analysis_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBIT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-guest}
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit
+    ports: ["1025:1025", "8025:8025"]
+
+  config-server:
+    build: ./backend/config-server
+    restart: unless-stopped
+    ports: ["8888:8888"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8888/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 10
+
+  eureka-server:
+    build: ./backend/eureka-server
+    restart: unless-stopped
+    ports: ["8761:8761"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 10
+
+  auth-service:
+    build: ./backend/auth-service
+    restart: unless-stopped
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports: ["8081:8081"]
+    environment:
+      <<: *spring-common
+      DB_HOST: postgres-auth
+      DB_PORT: 5432
+      DB_USER: auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_pw}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret-change-me}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  patient-service:
+    build: ./backend/patient-service
+    restart: unless-stopped
+    depends_on:
+      postgres-patient:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports: ["8082:8082"]
+    environment:
+      <<: *spring-common
+      DB_HOST: postgres-patient
+      DB_PORT: 5432
+      DB_USER: patient
+      DB_PASSWORD: ${PATIENT_DB_PASSWORD:-patient_pw}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  exam-service:
+    build: ./backend/exam-service
+    restart: unless-stopped
+    depends_on:
+      postgres-exam:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports: ["8083:8083"]
+    environment:
+      <<: *spring-common
+      DB_HOST: postgres-exam
+      DB_PORT: 5432
+      DB_USER: exam
+      DB_PASSWORD: ${EXAM_DB_PASSWORD:-exam_pw}
+      IMAGE_DIR: /data/images
+    volumes:
+      - exam_images:/data/images
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  analysis-service:
+    build: ./backend/analysis-service
+    restart: unless-stopped
+    depends_on:
+      postgres-analysis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports: ["8084:8084"]
+    environment:
+      <<: *spring-common
+      DB_HOST: postgres-analysis
+      DB_PORT: 5432
+      DB_USER: analysis
+      DB_PASSWORD: ${ANALYSIS_DB_PASSWORD:-analysis_pw}
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: ${RABBIT_USER:-guest}
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:-guest}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  notification-service:
+    build: ./backend/notification-service
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports: ["8085:8085"]
+    environment:
+      <<: *spring-common
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: ${RABBIT_USER:-guest}
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:-guest}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
   ai-service:
     build: ./ai-service
     restart: unless-stopped
-    ports:
-      - "8000:8000"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    ports: ["8000:8000"]
     environment:
-      MODEL_NAME: ${MODEL_NAME:-resnet18}
-      MODEL_DIR: /srv/models
+      PORT: 8000
+      HOST_NAME: ai-service
+      EUREKA_URL: http://eureka-server:8761/eureka
+      MODEL_NAME: ${MODEL_NAME:-legacy_cnn}
+      MODEL_DIR: ${MODEL_DIR:-/srv/legacy-models}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
     volumes:
       - ./ai-service/models:/srv/models:ro
+      - ./ai/artifacts/cnn:/srv/legacy-models:ro
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/ai/health"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/ai/health"]
       interval: 15s
+      timeout: 5s
       start_period: 30s
       retries: 5
+
+  api-gateway:
+    build: ./backend/api-gateway
+    restart: unless-stopped
+    depends_on:
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      patient-service:
+        condition: service_healthy
+      exam-service:
+        condition: service_healthy
+      analysis-service:
+        condition: service_healthy
+    ports: ["8080:8080"]
+    environment:
+      <<: *spring-common
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret-change-me}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    ports: ["8088:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  auth_data:
+  patient_data:
+  exam_data:
+  analysis_data:
+  exam_images:

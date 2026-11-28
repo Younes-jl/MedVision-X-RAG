@@ -1,43 +1,68 @@
 services:
   postgres-auth:
-    image: postgres:16
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: auth_db
       POSTGRES_USER: auth
-      POSTGRES_PASSWORD: auth_pw
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-auth_pw}
     ports: ['5441:5432']
     volumes: ['auth_data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth -d auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   postgres-patient:
-    image: postgres:16
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: patient_db
       POSTGRES_USER: patient
-      POSTGRES_PASSWORD: patient_pw
+      POSTGRES_PASSWORD: ${PATIENT_DB_PASSWORD:-patient_pw}
     ports: ['5442:5432']
     volumes: ['patient_data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U patient -d patient_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   postgres-exam:
-    image: postgres:16
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: exam_db
       POSTGRES_USER: exam
-      POSTGRES_PASSWORD: exam_pw
+      POSTGRES_PASSWORD: ${EXAM_DB_PASSWORD:-exam_pw}
     ports: ['5443:5432']
     volumes: ['exam_data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exam -d exam_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   postgres-analysis:
-    image: postgres:16
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: analysis_db
       POSTGRES_USER: analysis
-      POSTGRES_PASSWORD: analysis_pw
+      POSTGRES_PASSWORD: ${ANALYSIS_DB_PASSWORD:-analysis_pw}
     ports: ['5444:5432']
     volumes: ['analysis_data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analysis -d analysis_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   rabbitmq:
-    image: rabbitmq:3-management
+    image: rabbitmq:3-management-alpine
     ports: ['5672:5672', '15672:15672']
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   mailpit:
     image: axllent/mailpit
