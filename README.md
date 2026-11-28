@@ -11,9 +11,10 @@
 | Infrastructure dev (DBs, RabbitMQ, Mailpit) | `docker/` | ✅ `docker/docker-compose.dev.yml` prêt |
 | Documentation & Architecture | `docs/` | 🔄 [ARCHITECTURE.md](docs/ARCHITECTURE.md) ajouté (diagrammes UML à finaliser) |
 | Microservices Spring Boot | `backend/` | ✅ 8/8 services (`config`, `eureka`, `patient`, `auth`, `gateway`, `exam`, `analysis`, `notification`) compilés & testés (V1–V6) |
-| Frontend React | `frontend/` | 🔲 À créer |
+| Frontend React | `frontend/` | ✅ Vite + Tailwind + Recharts ([Dockerfile](frontend/Dockerfile) + [nginx.conf](frontend/nginx.conf)) |
 | Collection Postman | `postman/` | ✅ [V1–V2](postman/medvision-v1-v2.postman_collection.json) & [E2E complet](postman/medvision-full-e2e.postman_collection.json) |
-| CI GitHub Actions | `.github/` | ✅ [ci.yml](.github/workflows/ci.yml) (Maven + FastAPI pytest) |
+| CI GitHub Actions | `.github/` | ✅ [ci.yml](.github/workflows/ci.yml) (Maven + FastAPI pytest + Frontend build) |
+| Stack Docker complète | `docker-compose.yml` | ✅ 16 conteneurs orchestrés avec healthchecks ([docker-compose.yml](docker-compose.yml)) |
 
 ## Prérequis
 
@@ -41,6 +42,27 @@ Documentation Swagger locale : `http://localhost:8000/docs`
 > $env:MODEL_DIR="../ai/artifacts/cnn"
 > uvicorn app.main:app --port 8000
 > ```
+
+## Lancement complet via Docker Compose (16 conteneurs)
+
+À la racine du dépôt :
+
+```powershell
+# Si la stack dev est déjà lancée, libérer d'abord les ports PostgreSQL/RabbitMQ :
+docker compose -f docker/docker-compose.dev.yml down
+
+copy .env.example .env
+# Renseigner les mots de passe et JWT_SECRET dans .env si souhaité
+docker compose up -d --build
+```
+
+Accès une fois la stack `healthy` :
+- **Interface clinique React (Nginx)** : `http://localhost:8088` (compte initial `admin` / `admin123` ou `$ADMIN_PASSWORD`)
+- **API Gateway** : `http://localhost:8080`
+- **Eureka Dashboard** : `http://localhost:8761`
+- **Service IA FastAPI (Swagger)** : `http://localhost:8000/docs` *(charge `best_model.pth` par défaut ou `resnet18` via `.env`)*
+- **RabbitMQ Management** : `http://localhost:15672` (`guest` / `guest`)
+- **Mailpit UI** : `http://localhost:8025`
 
 ## Lancement infrastructure de développement (V1+)
 
