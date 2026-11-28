@@ -33,3 +33,7 @@ spring:
               uri: lb://ai-service
               predicates:
                 - Path=/api/ai/**
+            - id: notification
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notifications/**

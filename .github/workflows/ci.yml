@@ -1,0 +1,38 @@
+name: MedVision AI CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Spring Boot Microservices (Maven)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: backend/**/pom.xml
+      - name: Build and test all Spring Boot services
+        working-directory: backend
+        run: mvn -B clean verify
+
+  ai-service:
+    name: FastAPI AI Service (Python Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+      - name: Install FastAPI test dependencies
+        run: pip install fastapi uvicorn pydantic pillow numpy httpx pytest python-multipart
+      - name: Run ai-service API tests
+        run: pytest ai-service/tests/test_api.py -v
