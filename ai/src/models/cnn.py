@@ -1,10 +1,15 @@
-
 import torch.nn as nn
 
 
 class ChestXrayCNN(nn.Module):
+    """Custom 4-block CNN for chest X-ray classification.
 
-    def __init__(self):
+    Defaults to ``num_classes=1, dropout=0.5`` to stay compatible with
+    existing BCE checkpoints (``artifacts/cnn/best_model.pth``), and supports
+    ``num_classes=2`` for softmax/CrossEntropy training.
+    """
+
+    def __init__(self, num_classes: int = 1, dropout: float = 0.5):
         super().__init__()
 
         self.features = nn.Sequential(
@@ -37,11 +42,18 @@ class ChestXrayCNN(nn.Module):
         self.classifier = nn.Sequential(
             nn.AdaptiveAvgPool2d((1, 1)),
             nn.Flatten(),
-            nn.Dropout(0.5),
-            nn.Linear(256, 1)
+            nn.Dropout(dropout),
+            nn.Linear(256, num_classes)
         )
 
     def forward(self, x):
         x = self.features(x)
         x = self.classifier(x)
         return x
+
+
+class SimpleCNN(ChestXrayCNN):
+    """Two-class CNN baseline aligned with MedVision AI evaluation specs."""
+
+    def __init__(self, num_classes: int = 2, dropout: float = 0.3):
+        super().__init__(num_classes=num_classes, dropout=dropout)
