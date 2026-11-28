@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -88,6 +89,24 @@ class AuthControllerTest {
         mockMvc.perform(get("/api/users")
                         .header("Authorization", "Bearer " + doctorToken))
                 .andExpect(status().isForbidden());
+
+        MvcResult usersList = mockMvc.perform(get("/api/users")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long doctorId = objectMapper.readTree(usersList.getResponse().getContentAsString()).get(0).get("id").asLong();
+
+        mockMvc.perform(patch("/api/users/{id}/enabled", doctorId)
+                        .param("enabled", "false")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        mockMvc.perform(patch("/api/users/{id}/active", doctorId)
+                        .param("active", "true")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
     }
 
     @Test

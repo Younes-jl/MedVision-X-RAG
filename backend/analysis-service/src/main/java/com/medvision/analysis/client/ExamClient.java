@@ -13,6 +13,9 @@ public interface ExamClient {
     @GetMapping("/{id}")
     ExamSummaryDto getExamById(@PathVariable("id") Long id);
 
+    @GetMapping("/count")
+    java.util.Map<String, Long> getExamCount();
+
     @GetMapping("/images/{imageId}/content")
     byte[] getImageBytes(@PathVariable("imageId") Long imageId);
 

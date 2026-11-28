@@ -24,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/exams")
@@ -63,9 +64,22 @@ public class ExamController {
         return ResponseEntity.ok(examService.findImagesByExam(id));
     }
 
+    @GetMapping("/count")
+    public ResponseEntity<Map<String, Long>> count() {
+        return ResponseEntity.ok(Map.of("total", examService.countExams()));
+    }
+
+    @GetMapping("/{id}/image")
+    public ResponseEntity<byte[]> downloadLatestExamImage(@PathVariable Long id) {
+        return toImageResponse(examService.loadLatestImageByExam(id));
+    }
+
     @GetMapping("/images/{imageId}/content")
     public ResponseEntity<byte[]> downloadImage(@PathVariable Long imageId) {
-        ExamService.ImagePayload payload = examService.loadImageContent(imageId);
+        return toImageResponse(examService.loadImageContent(imageId));
+    }
+
+    private ResponseEntity<byte[]> toImageResponse(ExamService.ImagePayload payload) {
         String safeName = payload.filename().replaceAll("[\\r\\n\"]", "_");
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(payload.contentType()))

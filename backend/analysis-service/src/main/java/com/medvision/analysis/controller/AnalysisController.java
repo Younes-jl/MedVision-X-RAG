@@ -30,7 +30,11 @@ public class AnalysisController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         AnalysisService.AnalysisRunOutcome outcome = analysisService.analyze(examId, idempotencyKey);
         HttpStatus status = outcome.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
-        return ResponseEntity.status(status).body(outcome.result());
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status);
+        if (outcome.replayed()) {
+            builder.header("Idempotent-Replay", "true");
+        }
+        return builder.body(outcome.result());
     }
 
     @GetMapping("/api/results")
@@ -53,7 +57,7 @@ public class AnalysisController {
         return ResponseEntity.ok(analysisService.findByPatientId(patientId));
     }
 
-    @GetMapping("/api/dashboard/summary")
+    @GetMapping({"/api/dashboard/summary", "/api/dashboard"})
     public ResponseEntity<DashboardSummaryResponse> dashboardSummary() {
         return ResponseEntity.ok(analysisService.getDashboardSummary());
     }

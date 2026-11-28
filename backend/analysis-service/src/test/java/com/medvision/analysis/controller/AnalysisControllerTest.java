@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.Instant;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -80,6 +82,7 @@ class AnalysisControllerTest {
         when(patientClient.getPatientById(1L)).thenReturn(
                 new PatientSummaryDto(1L, "P-11112222", "Nadia", "Kabbaj", 1990, "F", false));
         when(patientClient.getPatientCount()).thenReturn(Map.of("total", 4L));
+        when(examClient.getExamCount()).thenReturn(Map.of("total", 6L));
 
         MvcResult first = mockMvc.perform(post("/api/exams/10/analyze")
                         .header("Idempotency-Key", "idem-001"))
@@ -92,10 +95,11 @@ class AnalysisControllerTest {
         JsonNode created = objectMapper.readTree(first.getResponse().getContentAsString());
         long resultId = created.get("id").asLong();
 
-        // Replay with identical key must return existing result (200) without re-running AI inference
+        // Replay with identical key must return existing result (200) + Idempotent-Replay header without re-running AI inference
         mockMvc.perform(post("/api/exams/10/analyze")
                         .header("Idempotency-Key", "idem-001"))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Idempotent-Replay", "true"))
                 .andExpect(jsonPath("$.id").value(resultId));
 
         verify(aiInferenceClient, times(1)).predict(any(AiPredictRequest.class));
@@ -114,14 +118,21 @@ class AnalysisControllerTest {
                 .andExpect(jsonPath("$.result.id").value(resultId))
                 .andExpect(jsonPath("$.exam.id").value(10))
                 .andExpect(jsonPath("$.patient.patientCode").value("P-11112222"))
-                .andExpect(jsonPath("$.warnings.length()").value(0));
+                .andExpect(jsonPath("$.warnings.length()").value(0))
+                .andExpect(jsonPath("$.partial").value(false));
 
-        // Dashboard summary reflects counts
+        // Dashboard summary (and /api/dashboard alias) reflects counts
         mockMvc.perform(get("/api/dashboard/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalAnalyses").value(1))
                 .andExpect(jsonPath("$.pneumoniaCount").value(1))
-                .andExpect(jsonPath("$.totalPatients").value(4));
+                .andExpect(jsonPath("$.totalPatients").value(4))
+                .andExpect(jsonPath("$.totalExams").value(6));
+
+        mockMvc.perform(get("/api/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalAnalyses").value(1))
+                .andExpect(jsonPath("$.totalExams").value(6));
     }
 
     @Test
@@ -143,11 +154,12 @@ class AnalysisControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.prediction").value("NORMAL"))
                 .andExpect(jsonPath("$.patient").doesNotExist())
-                .andExpect(jsonPath("$.warnings.length()").value(1));
+                .andExpect(jsonPath("$.warnings.length()").value(1))
+                .andExpect(jsonPath("$.partial").value(true));
     }
 
     @Test
-    void analyzeReturns503WhenAiServiceFails() throws Exception {
+    void analyzeReturns503AndRecordsFailedAnalysisWhenAiServiceFails() throws Exception {
         when(examClient.getExamById(30L)).thenReturn(
                 new ExamSummaryDto(30L, 3L, Instant.now(), "CHEST_XRAY", "Test", "READY_FOR_ANALYSIS", 77L));
         when(examClient.getImageBytes(77L)).thenReturn(new byte[]{8, 9});
@@ -156,5 +168,9 @@ class AnalysisControllerTest {
 
         mockMvc.perform(post("/api/exams/30/analyze"))
                 .andExpect(status().isServiceUnavailable());
+
+        var stored = resultRepository.findAll();
+        assertThat(stored).hasSize(1);
+        assertThat(stored.get(0).getStatus()).isEqualTo("FAILED");
     }
 }

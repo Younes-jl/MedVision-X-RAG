@@ -121,4 +121,12 @@ class PatientControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }
+
+    @Test
+    void instanceEndpointReportsServiceAndPort() throws Exception {
+        mockMvc.perform(get("/api/patients/instance"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.service").value("patient-service"))
+                .andExpect(jsonPath("$.port").isNotEmpty());
+    }
 }

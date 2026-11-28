@@ -107,6 +107,19 @@ class ExamControllerTest {
                 .getContentAsByteArray();
 
         assertThat(fetchedBytes).isEqualTo(pngOut.toByteArray());
+
+        byte[] fetchedByExamAlias = mockMvc.perform(get("/api/exams/{id}/image", examId))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray();
+
+        assertThat(fetchedByExamAlias).isEqualTo(pngOut.toByteArray());
+
+        mockMvc.perform(get("/api/exams/count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1));
     }
 
     @Test
@@ -140,5 +153,20 @@ class ExamControllerTest {
                                 }
                                 """))
                 .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void createExamReturns409WhenPatientIsArchived() throws Exception {
+        when(patientClient.getPatientById(7L))
+                .thenReturn(new PatientSummaryDto(7L, "P-ARCH0001", "Salma", "Idrissi", 1990, "F", true));
+
+        mockMvc.perform(post("/api/exams")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "patientId": 7
+                                }
+                                """))
+                .andExpect(status().isConflict());
     }
 }
