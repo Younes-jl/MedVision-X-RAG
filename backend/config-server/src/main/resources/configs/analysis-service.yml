@@ -1,0 +1,26 @@
+server:
+  port: ${PORT:8084}
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5444}/analysis_db
+    username: ${DB_USER:analysis}
+    password: ${DB_PASSWORD:analysis_pw}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    port: 5672
+    username: ${RABBIT_USER:guest}
+    password: ${RABBIT_PASSWORD:guest}
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 5000
+          ai-service:
+            read-timeout: 30000

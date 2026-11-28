@@ -1,0 +1,23 @@
+spring:
+  cloud:
+    config:
+      enabled: false
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: auth-test
+              uri: http://localhost:8081
+              predicates:
+                - Path=/api/auth/**,/api/users/**
+            - id: patient-test
+              uri: http://localhost:8082
+              predicates:
+                - Path=/api/patients/**
+
+eureka:
+  client:
+    enabled: false
+
+jwt:
+  secret: test-jwt-secret-key-must-be-at-least-32-bytes-long
