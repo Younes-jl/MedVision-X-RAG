@@ -120,4 +120,24 @@ class NotificationListenerTest {
         assertThat(event.resultId()).isEqualTo(99L);
         assertThat(event.prediction()).isEqualTo("PNEUMONIA");
     }
+
+    @Test
+    void publishedReportEventSendsPatientClinicalReportEmail() {
+        doNothing().when(mailSender).send(any(SimpleMailMessage.class));
+
+        listener.onAnalysisCompleted(new AnalysisCompletedEvent(
+                77L, 15L, 5L, "P-55556666", "Omar Berrada",
+                "NORMAL", 0.96, "resnet18", "globale",
+                "omar@medvision.local", "REPORT_PUBLISHED",
+                "Radiographie satisfaisante sans anomalie évolutive.", Instant.now()
+        ));
+
+        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(captor.capture());
+
+        SimpleMailMessage sent = captor.getValue();
+        assertThat(sent.getTo()).containsExactly("omar@medvision.local");
+        assertThat(sent.getSubject()).contains("Votre compte-rendu d'analyse #77 est disponible");
+        assertThat(sent.getText()).contains("Radiographie satisfaisante sans anomalie évolutive.");
+    }
 }

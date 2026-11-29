@@ -44,7 +44,7 @@ export function LoginPage() {
         message: `Session ouverte avec le rôle ${loggedUser.role}.`,
         variant: 'success',
       });
-      navigate('/', { replace: true });
+      navigate(loggedUser.role === 'PATIENT' ? '/patient-portal' : '/', { replace: true });
     } catch (err) {
       setError(getApiErrorMessage(err, 'Identifiants invalides'));
     } finally {

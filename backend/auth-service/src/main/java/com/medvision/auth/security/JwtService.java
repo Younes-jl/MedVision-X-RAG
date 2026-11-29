@@ -30,15 +30,20 @@ public class JwtService {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(expirationMinutes, ChronoUnit.MINUTES);
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(user.getUsername())
                 .claim("userId", user.getId())
                 .claim("role", user.getRole().name())
                 .claim("fullName", user.getFullName())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
-                .signWith(signingKey)
-                .compact();
+                .signWith(signingKey);
+
+        if (user.getPatientId() != null) {
+            builder.claim("patientId", user.getPatientId());
+        }
+
+        return builder.compact();
     }
 
     public Claims parseClaims(String token) {

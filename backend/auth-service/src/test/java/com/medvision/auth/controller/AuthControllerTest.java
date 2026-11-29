@@ -107,6 +107,38 @@ class AuthControllerTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(true));
+
+        // Doctor creates a linked PATIENT account via POST /api/users/patients
+        String createPatientBody = """
+                {
+                  "username": "patient.amina",
+                  "password": "patientPassword1",
+                  "fullName": "Amina Benali",
+                  "email": "amina.benali@medvision.local",
+                  "patientId": 77
+                }
+                """;
+
+        mockMvc.perform(post("/api/users/patients")
+                        .header("Authorization", "Bearer " + doctorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createPatientBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value("patient.amina"))
+                .andExpect(jsonPath("$.role").value("PATIENT"))
+                .andExpect(jsonPath("$.patientId").value(77));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "username": "patient.amina",
+                                  "password": "patientPassword1"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("PATIENT"))
+                .andExpect(jsonPath("$.user.patientId").value(77));
     }
 
     @Test

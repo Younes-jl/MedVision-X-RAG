@@ -2,8 +2,8 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-export function ProtectedRoute({ adminOnly = false }) {
-  const { isAuthenticated, isAdmin, initializing } = useAuth();
+export function ProtectedRoute({ adminOnly = false, staffOnly = false, patientOnly = false }) {
+  const { isAuthenticated, isAdmin, isPatient, isStaff, initializing } = useAuth();
 
   if (initializing) {
     return (
@@ -21,6 +21,14 @@ export function ProtectedRoute({ adminOnly = false }) {
   }
 
   if (adminOnly && !isAdmin) {
+    return <Navigate to={isPatient ? '/patient-portal' : '/'} replace />;
+  }
+
+  if (staffOnly && !isStaff) {
+    return <Navigate to="/patient-portal" replace />;
+  }
+
+  if (patientOnly && !isPatient) {
     return <Navigate to="/" replace />;
   }
 

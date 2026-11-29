@@ -13,7 +13,7 @@ import {
 import { apiClient, getApiErrorMessage } from '../api/client';
 import { useToast } from '../context/ToastContext';
 
-const EMPTY_FORM = { firstName: '', lastName: '', birthYear: 1985, gender: 'M' };
+const EMPTY_FORM = { firstName: '', lastName: '', birthYear: 1985, gender: 'M', email: '' };
 
 function getPatientInitials(p) {
   return `${(p.firstName?.[0] || '').toUpperCase()}${(p.lastName?.[0] || '').toUpperCase()}` || 'PT';
@@ -63,6 +63,7 @@ export function PatientsPage() {
       lastName: patient.lastName,
       birthYear: patient.birthYear,
       gender: patient.gender,
+      email: patient.email || '',
     });
     setShowModal(true);
   }
@@ -71,7 +72,11 @@ export function PatientsPage() {
     e.preventDefault();
     setSaving(true);
     setError('');
-    const payload = { ...form, birthYear: Number(form.birthYear) };
+    const payload = {
+      ...form,
+      birthYear: Number(form.birthYear),
+      email: form.email?.trim() || null,
+    };
     try {
       if (editingId) {
         await apiClient.put(`/api/patients/${editingId}`, payload);
@@ -227,6 +232,7 @@ export function PatientsPage() {
                         >
                           {p.firstName} {p.lastName}
                         </Link>
+                        {p.email && <div className="text-xs text-slate-400">{p.email}</div>}
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -327,6 +333,18 @@ export function PatientsPage() {
                   onChange={(e) => setForm({ ...form, lastName: e.target.value })}
                   className="input-field"
                   placeholder="Ex : Benali"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Email patient (optionnel — pour notifications PDF)
+                </label>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  className="input-field"
+                  placeholder="patient@medvision.local"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">

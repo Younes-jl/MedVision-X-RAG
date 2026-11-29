@@ -8,6 +8,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ExamDetailPage } from './pages/ExamDetailPage';
 import { LoginPage } from './pages/LoginPage';
 import { PatientDetailPage } from './pages/PatientDetailPage';
+import { PatientPortalPage } from './pages/PatientPortalPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ResultDetailPage } from './pages/ResultDetailPage';
 import { ResultsPage } from './pages/ResultsPage';
@@ -24,14 +25,21 @@ export default function App() {
 
             <Route element={<ProtectedRoute />}>
               <Route element={<Layout />}>
-                <Route path="/" element={<DashboardPage />} />
-                <Route path="/patients" element={<PatientsPage />} />
-                <Route path="/patients/:id" element={<PatientDetailPage />} />
-                <Route path="/exams/:id" element={<ExamDetailPage />} />
-                <Route path="/results" element={<ResultsPage />} />
+                <Route element={<ProtectedRoute patientOnly />}>
+                  <Route path="/patient-portal" element={<PatientPortalPage />} />
+                </Route>
+
+                <Route element={<ProtectedRoute staffOnly />}>
+                  <Route path="/" element={<DashboardPage />} />
+                  <Route path="/patients" element={<PatientsPage />} />
+                  <Route path="/patients/:id" element={<PatientDetailPage />} />
+                  <Route path="/exams/:id" element={<ExamDetailPage />} />
+                  <Route path="/results" element={<ResultsPage />} />
+                  <Route path="/xai-rag" element={<XaiRagLabPage />} />
+                  <Route path="/architecture" element={<ArchitecturePage />} />
+                </Route>
+
                 <Route path="/results/:id" element={<ResultDetailPage />} />
-                <Route path="/xai-rag" element={<XaiRagLabPage />} />
-                <Route path="/architecture" element={<ArchitecturePage />} />
 
                 <Route element={<ProtectedRoute adminOnly />}>
                   <Route path="/users" element={<UsersPage />} />

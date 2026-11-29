@@ -62,6 +62,12 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
+  const role = user?.role;
+  const isPatient = role === 'PATIENT';
+  const isAdmin = role === 'ADMIN';
+  const isStaff = Boolean(user && !isPatient);
+  const canCreatePatientAccount = ['ADMIN', 'DOCTOR', 'RADIOLOGIST'].includes(role);
+
   return (
     <AuthContext.Provider
       value={{
@@ -69,7 +75,10 @@ export function AuthProvider({ children }) {
         user,
         initializing,
         isAuthenticated: Boolean(token && user),
-        isAdmin: user?.role === 'ADMIN',
+        isAdmin,
+        isPatient,
+        isStaff,
+        canCreatePatientAccount,
         login,
         logout,
       }}

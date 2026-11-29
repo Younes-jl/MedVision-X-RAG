@@ -129,4 +129,62 @@ class PatientControllerTest {
                 .andExpect(jsonPath("$.service").value("patient-service"))
                 .andExpect(jsonPath("$.port").isNotEmpty());
     }
+
+    @Test
+    void medicalRecordAndClinicalNotesFlow() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/patients")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "firstName": "Yasmine",
+                                  "lastName": "Alaoui",
+                                  "birthYear": 1994,
+                                  "gender": "F",
+                                  "email": "yasmine.alaoui@medvision.local"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("yasmine.alaoui@medvision.local"))
+                .andReturn();
+
+        long id = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(get("/api/patients/{id}/medical-record", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.patientId").value(id))
+                .andExpect(jsonPath("$.notes.length()").value(0));
+
+        mockMvc.perform(put("/api/patients/{id}/medical-record", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "bloodGroup": "A+",
+                                  "allergies": "Pénicilline",
+                                  "chronicConditions": "Asthme léger",
+                                  "emergencyContact": "+212600112233"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bloodGroup").value("A+"))
+                .andExpect(jsonPath("$.allergies").value("Pénicilline"));
+
+        mockMvc.perform(post("/api/patients/{id}/notes", id)
+                        .header("X-Auth-Username", "dr.karim")
+                        .header("X-Auth-Role", "DOCTOR")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Consultation pneumologie",
+                                  "content": "Auscultation claire après traitement."
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.authorName").value("dr.karim"))
+                .andExpect(jsonPath("$.authorRole").value("DOCTOR"));
+
+        mockMvc.perform(get("/api/patients/{id}/medical-record", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notes.length()").value(1))
+                .andExpect(jsonPath("$.notes[0].title").value("Consultation pneumologie"));
+    }
 }

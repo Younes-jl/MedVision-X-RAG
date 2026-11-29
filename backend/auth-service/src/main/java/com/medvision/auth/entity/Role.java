@@ -4,5 +4,6 @@ public enum Role {
     ADMIN,
     DOCTOR,
     RADIOLOGIST,
-    TECHNICIAN
+    TECHNICIAN,
+    PATIENT
 }

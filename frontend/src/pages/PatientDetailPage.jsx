@@ -6,10 +6,16 @@ import {
   ArrowRight,
   Calendar,
   FilePlus2,
+  HeartPulse,
+  MessageSquarePlus,
+  Save,
   Stethoscope,
   Upload,
+  UserPlus,
+  X,
 } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 const MODALITIES = ['CHEST_XRAY', 'THORAX_PA', 'THORAX_LATERAL'];
@@ -17,10 +23,34 @@ const MODALITIES = ['CHEST_XRAY', 'THORAX_PA', 'THORAX_LATERAL'];
 export function PatientDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { canCreatePatientAccount } = useAuth();
   const { showToast } = useToast();
+
   const [patient, setPatient] = useState(null);
   const [exams, setExams] = useState([]);
   const [results, setResults] = useState([]);
+  const [notes, setNotes] = useState([]);
+
+  const [recordForm, setRecordForm] = useState({
+    bloodGroup: '',
+    allergies: '',
+    chronicConditions: '',
+    emergencyContact: '',
+  });
+  const [savingRecord, setSavingRecord] = useState(false);
+
+  const [noteForm, setNoteForm] = useState({ title: '', content: '' });
+  const [addingNote, setAddingNote] = useState(false);
+
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountForm, setAccountForm] = useState({
+    username: '',
+    password: '',
+    fullName: '',
+    email: '',
+  });
+  const [creatingAccount, setCreatingAccount] = useState(false);
+
   const [modality, setModality] = useState('CHEST_XRAY');
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [creating, setCreating] = useState(false);
@@ -31,14 +61,25 @@ export function PatientDetailPage() {
     setLoading(true);
     setError('');
     try {
-      const [pRes, eRes, rRes] = await Promise.all([
+      const [pRes, eRes, rRes, mRes] = await Promise.all([
         apiClient.get(`/api/patients/${id}`),
         apiClient.get('/api/exams', { params: { patientId: id } }),
         apiClient.get(`/api/patients/${id}/results`),
+        apiClient.get(`/api/patients/${id}/medical-record`),
       ]);
-      setPatient(pRes.data);
+      const pData = pRes.data;
+      setPatient(pData);
       setExams(eRes.data);
       setResults(rRes.data);
+
+      const mData = mRes.data;
+      setRecordForm({
+        bloodGroup: mData?.bloodGroup || '',
+        allergies: mData?.allergies || '',
+        chronicConditions: mData?.chronicConditions || '',
+        emergencyContact: mData?.emergencyContact || '',
+      });
+      setNotes(mData?.notes || []);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Impossible de charger la fiche patient'));
     } finally {
@@ -71,6 +112,90 @@ export function PatientDetailPage() {
       setError(msg);
       showToast({ title: 'Création impossible', message: msg, variant: 'error' });
       setCreating(false);
+    }
+  }
+
+  async function handleSaveRecord(e) {
+    e.preventDefault();
+    setSavingRecord(true);
+    try {
+      const { data } = await apiClient.put(`/api/patients/${id}/medical-record`, recordForm);
+      setNotes(data.notes || notes);
+      showToast({
+        title: 'Dossier médical mis à jour',
+        message: 'Antécédents et groupe sanguin sauvegardés.',
+        variant: 'success',
+      });
+    } catch (err) {
+      showToast({
+        title: 'Erreur de sauvegarde',
+        message: getApiErrorMessage(err, 'Impossible de mettre à jour le dossier médical'),
+        variant: 'error',
+      });
+    } finally {
+      setSavingRecord(false);
+    }
+  }
+
+  async function handleAddNote(e) {
+    e.preventDefault();
+    setAddingNote(true);
+    try {
+      const { data } = await apiClient.post(`/api/patients/${id}/notes`, noteForm);
+      setNotes((prev) => [data, ...prev]);
+      setNoteForm({ title: '', content: '' });
+      showToast({
+        title: 'Note clinique ajoutée',
+        message: data.title,
+        variant: 'success',
+      });
+    } catch (err) {
+      showToast({
+        title: 'Erreur',
+        message: getApiErrorMessage(err, 'Impossible d’ajouter la note'),
+        variant: 'error',
+      });
+    } finally {
+      setAddingNote(false);
+    }
+  }
+
+  function openAccountModal() {
+    if (!patient) return;
+    const baseUser = `${patient.firstName}.${patient.lastName}`
+      .toLowerCase()
+      .replace(/[^a-z0-9.]/g, '');
+    setAccountForm({
+      username: baseUser.length >= 3 ? baseUser : `patient.${patient.id}`,
+      password: '',
+      fullName: `${patient.firstName} ${patient.lastName}`,
+      email: patient.email || '',
+    });
+    setShowAccountModal(true);
+  }
+
+  async function handleCreatePatientAccount(e) {
+    e.preventDefault();
+    setCreatingAccount(true);
+    try {
+      await apiClient.post('/api/users/patients', {
+        ...accountForm,
+        patientId: Number(id),
+      });
+      showToast({
+        title: 'Accès Espace Patient créé',
+        message: `Le compte @${accountForm.username} (PATIENT) est prêt.`,
+        variant: 'success',
+      });
+      setShowAccountModal(false);
+    } catch (err) {
+      showToast({
+        title: 'Création compte impossible',
+        message: getApiErrorMessage(err, 'Erreur lors de la création de l’accès patient'),
+        variant: 'error',
+      });
+    } finally {
+      setCreatingAccount(false);
     }
   }
 
@@ -127,16 +252,22 @@ export function PatientDetailPage() {
                 <Calendar className="h-3.5 w-3.5" /> Né(e) en {patient.birthYear}
               </span>
               <span>Genre : {patient.gender}</span>
+              {patient.email && <span>{patient.email}</span>}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-center">
-          <div className="rounded-2xl bg-slate-50 px-4 py-2.5 border border-slate-200/70">
+        <div className="flex flex-wrap items-center gap-3">
+          {canCreatePatientAccount && !patient.archived && (
+            <button type="button" onClick={openAccountModal} className="btn-secondary text-xs">
+              <UserPlus className="h-4 w-4 text-brand-600" /> Créer Accès Patient
+            </button>
+          )}
+          <div className="rounded-2xl bg-slate-50 px-4 py-2 border border-slate-200/70 text-center">
             <div className="text-lg font-extrabold text-slate-900">{exams.length}</div>
             <div className="text-[11px] font-semibold uppercase text-slate-500">Examens</div>
           </div>
-          <div className="rounded-2xl bg-brand-50/70 px-4 py-2.5 border border-brand-200/60">
+          <div className="rounded-2xl bg-brand-50/70 px-4 py-2 border border-brand-200/60 text-center">
             <div className="text-lg font-extrabold text-brand-700">{results.length}</div>
             <div className="text-[11px] font-semibold uppercase text-brand-600">Analyses IA</div>
           </div>
@@ -150,85 +281,147 @@ export function PatientDetailPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Create Exam Form */}
-        <div className="lg:col-span-4 rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card h-fit">
-          <div className="flex items-center gap-2.5 mb-5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
-              <FilePlus2 className="h-5 w-5" />
+        {/* Left Column: Create Exam + Medical Record */}
+        <div className="lg:col-span-4 space-y-6">
+          <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card">
+            <div className="flex items-center gap-2.5 mb-5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <FilePlus2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Nouvel examen</h2>
+                <p className="text-xs text-slate-500">Initier une radiographie thoracique</p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Nouvel examen</h2>
-              <p className="text-xs text-slate-500">Initier une radiographie thoracique</p>
-            </div>
+
+            <form onSubmit={handleCreateExam} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  Modalité
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {MODALITIES.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setModality(m)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                        modality === m
+                          ? 'bg-brand-600 text-white border-brand-600'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={modality}
+                  onChange={(e) => setModality(e.target.value)}
+                  className="input-field font-mono text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Symptômes & Notes cliniques
+                </label>
+                <textarea
+                  rows={3}
+                  value={clinicalNotes}
+                  onChange={(e) => setClinicalNotes(e.target.value)}
+                  placeholder="Ex : Toux fébrile depuis 5 jours..."
+                  className="input-field"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={creating || patient.archived}
+                className="btn-medical w-full"
+              >
+                <Upload className="h-4 w-4" />
+                {patient.archived
+                  ? 'Patient archivé (lecture seule)'
+                  : creating
+                  ? 'Création...'
+                  : 'Créer & importer la radio'}
+              </button>
+            </form>
           </div>
 
-          <form onSubmit={handleCreateExam} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                Modalité
-              </label>
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {MODALITIES.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setModality(m)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                      modality === m
-                        ? 'bg-brand-600 text-white border-brand-600'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
+          {/* Medical Record Editor */}
+          <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card">
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                <HeartPulse className="h-5 w-5" />
               </div>
-              <input
-                type="text"
-                value={modality}
-                onChange={(e) => setModality(e.target.value)}
-                className="input-field font-mono text-xs"
-              />
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Dossier Médical</h2>
+                <p className="text-xs text-slate-500">Terrain clinique & antécédents</p>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                Symptômes & Notes cliniques
-              </label>
-              <textarea
-                rows={3}
-                value={clinicalNotes}
-                onChange={(e) => setClinicalNotes(e.target.value)}
-                placeholder="Ex : Toux fébrile depuis 5 jours, foyer auscultatoire droit..."
-                className="input-field"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={creating || patient.archived}
-              className="btn-medical w-full"
-            >
-              <Upload className="h-4 w-4" />
-              {patient.archived
-                ? 'Patient archivé (lecture seule)'
-                : creating
-                ? 'Création en cours...'
-                : 'Créer & importer la radio'}
-            </button>
-          </form>
+            <form onSubmit={handleSaveRecord} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Groupe sanguin</label>
+                <input
+                  type="text"
+                  value={recordForm.bloodGroup}
+                  onChange={(e) => setRecordForm({ ...recordForm, bloodGroup: e.target.value })}
+                  placeholder="Ex : O+, A-"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Allergies</label>
+                <textarea
+                  rows={2}
+                  value={recordForm.allergies}
+                  onChange={(e) => setRecordForm({ ...recordForm, allergies: e.target.value })}
+                  placeholder="Ex : Pénicilline, iode..."
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Antécédents & maladies chroniques
+                </label>
+                <textarea
+                  rows={2}
+                  value={recordForm.chronicConditions}
+                  onChange={(e) => setRecordForm({ ...recordForm, chronicConditions: e.target.value })}
+                  placeholder="Ex : Asthme, diabète type 2..."
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Contact d'urgence</label>
+                <input
+                  type="text"
+                  value={recordForm.emergencyContact}
+                  onChange={(e) => setRecordForm({ ...recordForm, emergencyContact: e.target.value })}
+                  placeholder="+212 6..."
+                  className="input-field"
+                />
+              </div>
+              <button type="submit" disabled={savingRecord} className="btn-primary w-full text-xs">
+                <Save className="h-4 w-4" />
+                {savingRecord ? 'Sauvegarde...' : 'Enregistrer le dossier médical'}
+              </button>
+            </form>
+          </div>
         </div>
 
-        {/* Exams & AI History */}
+        {/* Right Column: Exams, AI History, Clinical Notes */}
         <div className="lg:col-span-8 space-y-6">
           <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2.5">
-                <Stethoscope className="h-5 w-5 text-brand-600" />
-                <h2 className="text-base font-bold text-slate-900">
-                  Examens radiologiques ({exams.length})
-                </h2>
-              </div>
+            <div className="flex items-center gap-2.5 mb-4">
+              <Stethoscope className="h-5 w-5 text-brand-600" />
+              <h2 className="text-base font-bold text-slate-900">
+                Examens radiologiques ({exams.length})
+              </h2>
             </div>
 
             {exams.length === 0 ? (
@@ -296,8 +489,8 @@ export function PatientDetailPage() {
                         <span className="font-bold text-slate-800">
                           {(r.confidence * 100).toFixed(1)} %
                         </span>
-                        <span className="font-mono text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                          {r.modelName}
+                        <span className="badge badge-archived">
+                          {r.validationStatus || 'DRAFT'}
                         </span>
                         <span className="text-xs text-slate-400">Exam #{r.examId}</span>
                       </div>
@@ -305,7 +498,7 @@ export function PatientDetailPage() {
                         to={`/results/${r.id}`}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"
                       >
-                        Voir rapport XAI <ArrowRight className="h-3.5 w-3.5" />
+                        Valider / Rapport <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
                   );
@@ -313,8 +506,145 @@ export function PatientDetailPage() {
               </div>
             )}
           </div>
+
+          {/* Clinical Notes Timeline */}
+          <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-4">
+            <div className="flex items-center gap-2.5">
+              <MessageSquarePlus className="h-5 w-5 text-brand-600" />
+              <h2 className="text-base font-bold text-slate-900">
+                Observations & Notes Médicales ({notes.length})
+              </h2>
+            </div>
+
+            <form onSubmit={handleAddNote} className="rounded-2xl bg-slate-50 p-4 border border-slate-200/70 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={noteForm.title}
+                  onChange={(e) => setNoteForm({ ...noteForm, title: e.target.value })}
+                  placeholder="Titre (ex: Suivi post-traitement)"
+                  className="input-field sm:col-span-1"
+                />
+                <input
+                  type="text"
+                  required
+                  value={noteForm.content}
+                  onChange={(e) => setNoteForm({ ...noteForm, content: e.target.value })}
+                  placeholder="Observation clinique détaillée..."
+                  className="input-field sm:col-span-2"
+                />
+              </div>
+              <div className="flex justify-end">
+                <button type="submit" disabled={addingNote} className="btn-secondary text-xs py-2">
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                  {addingNote ? 'Ajout...' : 'Ajouter une note'}
+                </button>
+              </div>
+            </form>
+
+            {notes.length > 0 && (
+              <div className="space-y-2.5">
+                {notes.map((n) => (
+                  <div key={n.id} className="rounded-xl border border-slate-100 bg-white p-4 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-slate-900">{n.title}</span>
+                      <span className="badge badge-doctor">{n.authorName} ({n.authorRole})</span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">{n.content}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Create Patient Account Modal */}
+      {showAccountModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm px-4 animate-fade-in">
+          <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl border border-slate-200 animate-slide-up">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Créer Accès Espace Patient</h2>
+                <p className="text-xs text-slate-500">
+                  Lié au dossier {patient.patientCode} (Rôle PATIENT)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreatePatientAccount} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Identifiant de connexion
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  value={accountForm.username}
+                  onChange={(e) => setAccountForm({ ...accountForm, username: e.target.value })}
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Nom complet
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={accountForm.fullName}
+                  onChange={(e) => setAccountForm({ ...accountForm, fullName: e.target.value })}
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Email patient
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={accountForm.email}
+                  onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })}
+                  className="input-field"
+                  placeholder="patient@medvision.local"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Mot de passe provisoire
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={accountForm.password}
+                  onChange={(e) => setAccountForm({ ...accountForm, password: e.target.value })}
+                  className="input-field"
+                  placeholder="Min. 6 caractères"
+                />
+              </div>
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button type="button" onClick={() => setShowAccountModal(false)} className="btn-secondary">
+                  Annuler
+                </button>
+                <button type="submit" disabled={creatingAccount} className="btn-primary">
+                  {creatingAccount ? 'Création...' : 'Activer l’Espace Patient'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

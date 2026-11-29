@@ -8,10 +8,12 @@ import com.medvision.analysis.dto.ExamSummaryDto;
 import com.medvision.analysis.dto.PatientSummaryDto;
 import com.medvision.analysis.dto.ResultDetailsResponse;
 import com.medvision.analysis.dto.ResultResponse;
+import com.medvision.analysis.dto.ValidationRequest;
 import com.medvision.analysis.entity.AIModel;
 import com.medvision.analysis.entity.AIResult;
 import com.medvision.analysis.entity.IdempotencyRecord;
 import com.medvision.analysis.exception.BadRequestException;
+import com.medvision.analysis.exception.ForbiddenException;
 import com.medvision.analysis.exception.IdempotencyConflictException;
 import com.medvision.analysis.exception.ResourceNotFoundException;
 import com.medvision.analysis.exception.UpstreamUnavailableException;
@@ -32,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -46,6 +49,7 @@ public class AnalysisService {
     private final AnalysisPersistenceService persistenceService;
     private final ResilientClientsService clients;
     private final ResultMapper mapper;
+    private final ReportPdfService pdfService;
     private final RabbitTemplate rabbitTemplate;
     private final String exchange;
     private final String routingKey;
@@ -57,6 +61,7 @@ public class AnalysisService {
                            AnalysisPersistenceService persistenceService,
                            ResilientClientsService clients,
                            ResultMapper mapper,
+                           ReportPdfService pdfService,
                            RabbitTemplate rabbitTemplate,
                            @Value("${app.rabbitmq.exchange:medvision.events}") String exchange,
                            @Value("${app.rabbitmq.routing-key:analysis.completed}") String routingKey,
@@ -67,6 +72,7 @@ public class AnalysisService {
         this.persistenceService = persistenceService;
         this.clients = clients;
         this.mapper = mapper;
+        this.pdfService = pdfService;
         this.rabbitTemplate = rabbitTemplate;
         this.exchange = exchange;
         this.routingKey = routingKey;
@@ -135,7 +141,7 @@ public class AnalysisService {
         }
 
         clients.tryMarkExamAnalyzed(examId);
-        publishCompletionEvent(saved);
+        publishEvent(saved, "AI_COMPLETED", null, null);
 
         return new AnalysisRunOutcome(saved, false);
     }
@@ -156,15 +162,30 @@ public class AnalysisService {
     }
 
     @Transactional(readOnly = true)
-    public List<ResultResponse> findByPatientId(Long patientId) {
+    public List<ResultResponse> findByPatientId(Long patientId, String authRole, String authPatientId) {
+        if ("PATIENT".equalsIgnoreCase(authRole)) {
+            enforcePatientOwnership(patientId, authPatientId);
+            return resultRepository.findByPatientIdOrderByCreatedAtDescIdDesc(patientId)
+                    .stream()
+                    .filter(r -> "PUBLISHED".equalsIgnoreCase(r.getValidationStatus()))
+                    .map(mapper::toResponse)
+                    .toList();
+        }
         return resultRepository.findByPatientIdOrderByCreatedAtDescIdDesc(patientId)
                 .stream()
                 .map(mapper::toResponse)
                 .toList();
     }
 
-    public ResultDetailsResponse getResultDetails(Long id) {
+    public ResultDetailsResponse getResultDetails(Long id, String authRole, String authPatientId) {
         ResultResponse result = findById(id);
+        if ("PATIENT".equalsIgnoreCase(authRole)) {
+            enforcePatientOwnership(result.patientId(), authPatientId);
+            if (!"PUBLISHED".equalsIgnoreCase(result.validationStatus())) {
+                throw new ForbiddenException("Ce rapport n'a pas encore été publié par votre médecin.");
+            }
+        }
+
         List<String> warnings = new ArrayList<>();
 
         Optional<ExamSummaryDto> exam = clients.tryGetExam(result.examId());
@@ -185,6 +206,34 @@ public class AnalysisService {
                 warnings,
                 partial
         );
+    }
+
+    @Transactional
+    public ResultResponse validateResult(Long id, ValidationRequest request, String validatorUsername) {
+        AIResult existing = resultRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Résultat d'analyse introuvable : " + id));
+
+        String targetStatus = request.status().trim().toUpperCase(Locale.ROOT);
+        Instant now = Instant.now();
+
+        existing.setValidationStatus(targetStatus);
+        existing.setDoctorComment(request.doctorComment() != null ? request.doctorComment().trim() : null);
+        existing.setValidatedBy((validatorUsername == null || validatorUsername.isBlank()) ? "doctor" : validatorUsername.trim());
+        existing.setValidatedAt(now);
+        if ("PUBLISHED".equals(targetStatus)) {
+            existing.setPublishedAt(now);
+        }
+
+        ResultResponse saved = mapper.toResponse(resultRepository.save(existing));
+        if ("PUBLISHED".equals(targetStatus)) {
+            publishEvent(saved, "REPORT_PUBLISHED", saved.doctorComment(), request.recipientEmail());
+        }
+        return saved;
+    }
+
+    public byte[] generatePdfReport(Long id, String authRole, String authPatientId) {
+        ResultDetailsResponse details = getResultDetails(id, authRole, authPatientId);
+        return pdfService.generateReportPdf(details);
     }
 
     public DashboardSummaryResponse getDashboardSummary() {
@@ -233,6 +282,12 @@ public class AnalysisService {
         return modelRepository.findAll();
     }
 
+    private void enforcePatientOwnership(Long targetPatientId, String authPatientId) {
+        if (authPatientId == null || authPatientId.isBlank() || !String.valueOf(targetPatientId).equals(authPatientId.trim())) {
+            throw new ForbiddenException("Accès limité à votre propre dossier patient.");
+        }
+    }
+
     private Optional<ResultResponse> resolveExistingIdempotency(String key, Long examId) {
         Optional<IdempotencyRecord> existing = idempotencyRepository.findByIdempotencyKey(key);
         if (existing.isEmpty()) {
@@ -246,12 +301,17 @@ public class AnalysisService {
         return resultRepository.findById(record.getResultId()).map(mapper::toResponse);
     }
 
-    private void publishCompletionEvent(ResultResponse result) {
+    private void publishEvent(ResultResponse result, String eventType, String doctorComment, String explicitEmail) {
         Optional<PatientSummaryDto> patientOpt = clients.tryGetPatient(result.patientId());
         String patientCode = patientOpt.map(PatientSummaryDto::patientCode).orElse("N/A");
         String patientName = patientOpt
                 .map(p -> p.firstName() + " " + p.lastName())
                 .orElse("Patient #" + result.patientId());
+
+        String patientEmail = patientOpt.map(PatientSummaryDto::email).orElse(null);
+        String recipient = (explicitEmail != null && !explicitEmail.isBlank())
+                ? explicitEmail.trim()
+                : ((patientEmail != null && !patientEmail.isBlank()) ? patientEmail.trim() : defaultRecipient);
 
         AnalysisCompletedEvent event = new AnalysisCompletedEvent(
                 result.id(),
@@ -263,7 +323,9 @@ public class AnalysisService {
                 result.confidence(),
                 result.modelName(),
                 result.heatmapRegion() != null ? result.heatmapRegion() : "",
-                defaultRecipient,
+                recipient,
+                eventType,
+                doctorComment,
                 Instant.now()
         );
 

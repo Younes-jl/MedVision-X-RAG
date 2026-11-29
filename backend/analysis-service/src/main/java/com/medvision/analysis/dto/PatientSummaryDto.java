@@ -7,6 +7,16 @@ public record PatientSummaryDto(
         String lastName,
         Integer birthYear,
         String gender,
+        String email,
         boolean archived
 ) {
+    public PatientSummaryDto(Long id,
+                             String patientCode,
+                             String firstName,
+                             String lastName,
+                             Integer birthYear,
+                             String gender,
+                             boolean archived) {
+        this(id, patientCode, firstName, lastName, birthYear, gender, null, archived);
+    }
 }

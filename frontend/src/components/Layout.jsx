@@ -3,6 +3,7 @@ import {
   Activity,
   Brain,
   FileBarChart2,
+  HeartPulse,
   LogOut,
   Menu,
   Network,
@@ -16,6 +17,7 @@ import { useAuth } from '../context/AuthContext';
 
 const ROUTE_TITLES = {
   '/': 'Tableau de bord clinique',
+  '/patient-portal': 'Mon Espace Santé Patient',
   '/patients': 'Dossiers Patients',
   '/results': 'Analyses & Historique IA',
   '/xai-rag': 'Laboratoire XAI & RAG Médical',
@@ -34,7 +36,7 @@ function getInitials(user) {
 }
 
 export function Layout() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, isPatient, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -44,14 +46,16 @@ export function Layout() {
     navigate('/login');
   }
 
-  const navItems = [
-    { to: '/', label: 'Tableau de bord', icon: Activity, end: true },
-    { to: '/patients', label: 'Patients', icon: Users },
-    { to: '/results', label: 'Analyses IA', icon: FileBarChart2 },
-    { to: '/xai-rag', label: 'Labo XAI & RAG', icon: Brain },
-    { to: '/architecture', label: 'Architecture', icon: Network },
-  ];
-  if (isAdmin) {
+  const navItems = isPatient
+    ? [{ to: '/patient-portal', label: 'Mon Espace Santé', icon: HeartPulse, end: true }]
+    : [
+        { to: '/', label: 'Tableau de bord', icon: Activity, end: true },
+        { to: '/patients', label: 'Patients', icon: Users },
+        { to: '/results', label: 'Analyses IA', icon: FileBarChart2 },
+        { to: '/xai-rag', label: 'Labo XAI & RAG', icon: Brain },
+        { to: '/architecture', label: 'Architecture', icon: Network },
+      ];
+  if (!isPatient && isAdmin) {
     navItems.push({ to: '/users', label: 'Utilisateurs', icon: ShieldCheck });
   }
 

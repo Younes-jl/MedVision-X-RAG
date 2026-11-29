@@ -24,6 +24,11 @@ public record UserRequest(
         String email,
 
         @NotNull(message = "Le rôle est obligatoire")
-        Role role
+        Role role,
+
+        Long patientId
 ) {
+    public UserRequest(String username, String password, String fullName, String email, Role role) {
+        this(username, password, fullName, email, role, null);
+    }
 }

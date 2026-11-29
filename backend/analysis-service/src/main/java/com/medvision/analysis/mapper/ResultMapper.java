@@ -21,6 +21,11 @@ public class ResultMapper {
                 result.getHeatmapRegion(),
                 result.getExplanation(),
                 result.getVerificationStatus(),
+                result.getValidationStatus() != null ? result.getValidationStatus() : "DRAFT",
+                result.getDoctorComment(),
+                result.getValidatedBy(),
+                result.getValidatedAt(),
+                result.getPublishedAt(),
                 result.getProcessingTimeMs(),
                 result.getCreatedAt()
         );

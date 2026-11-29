@@ -54,6 +54,21 @@ public class AIResult {
     @Column(name = "verification_status", length = 64)
     private String verificationStatus;
 
+    @Column(name = "validation_status", length = 32)
+    private String validationStatus = "DRAFT";
+
+    @Column(name = "doctor_comment", columnDefinition = "TEXT")
+    private String doctorComment;
+
+    @Column(name = "validated_by", length = 120)
+    private String validatedBy;
+
+    @Column(name = "validated_at")
+    private Instant validatedAt;
+
+    @Column(name = "published_at")
+    private Instant publishedAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ai_model_id")
     private AIModel aiModel;
@@ -163,6 +178,46 @@ public class AIResult {
 
     public void setVerificationStatus(String verificationStatus) {
         this.verificationStatus = verificationStatus;
+    }
+
+    public String getValidationStatus() {
+        return validationStatus;
+    }
+
+    public void setValidationStatus(String validationStatus) {
+        this.validationStatus = validationStatus;
+    }
+
+    public String getDoctorComment() {
+        return doctorComment;
+    }
+
+    public void setDoctorComment(String doctorComment) {
+        this.doctorComment = doctorComment;
+    }
+
+    public String getValidatedBy() {
+        return validatedBy;
+    }
+
+    public void setValidatedBy(String validatedBy) {
+        this.validatedBy = validatedBy;
+    }
+
+    public Instant getValidatedAt() {
+        return validatedAt;
+    }
+
+    public void setValidatedAt(Instant validatedAt) {
+        this.validatedAt = validatedAt;
+    }
+
+    public Instant getPublishedAt() {
+        return publishedAt;
+    }
+
+    public void setPublishedAt(Instant publishedAt) {
+        this.publishedAt = publishedAt;
     }
 
     public AIModel getAiModel() {
