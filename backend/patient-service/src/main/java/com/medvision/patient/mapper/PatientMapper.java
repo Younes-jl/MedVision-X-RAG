@@ -21,6 +21,11 @@ public class PatientMapper {
         patient.setLastName(request.lastName().trim());
         patient.setBirthYear(request.birthYear());
         patient.setGender(normalizeGender(request.gender()));
+        if (request.email() != null && !request.email().isBlank()) {
+            patient.setEmail(request.email().trim().toLowerCase(Locale.ROOT));
+        } else if (request.email() != null) {
+            patient.setEmail(null);
+        }
     }
 
     public PatientResponse toResponse(Patient patient) {
@@ -31,6 +36,7 @@ public class PatientMapper {
                 patient.getLastName(),
                 patient.getBirthYear(),
                 patient.getGender(),
+                patient.getEmail(),
                 patient.isArchived(),
                 patient.getCreatedAt(),
                 patient.getUpdatedAt()

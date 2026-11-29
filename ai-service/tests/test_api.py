@@ -102,23 +102,48 @@ class TestAiServiceApi(unittest.TestCase):
                 # Valid JPEG X-ray is decoded without 400 and cleanly returns 503 when model unloaded
                 self.assertEqual(r_pred.status_code, 503)
 
-    def test_explain_and_verify_fail_gracefully_before_rag_setup(self):
+    def test_explain_and_verify_end_to_end(self):
         r_explain = client.post(
             "/api/ai/explain",
-            json={"prediction": "PNEUMONIA", "confidence": 0.9},
+            json={
+                "prediction": "PNEUMONIA",
+                "confidence": 0.91,
+                "heatmap_region": "bas droite",
+                "noise_level": "gaussian_sigma_0.15",
+            },
         )
-        self.assertEqual(r_explain.status_code, 503)
+        self.assertEqual(r_explain.status_code, 200)
+        exp_data = r_explain.json()
+        self.assertIn("explanation", exp_data)
+        self.assertGreaterEqual(len(exp_data["citations"]), 2)
+        self.assertGreaterEqual(len(exp_data["references"]), 2)
 
         r_verify = client.post(
             "/api/ai/verify",
             json={
-                "explanation": "Opacities seen [D01_p1].",
-                "references": [],
+                "explanation": exp_data["explanation"],
+                "references": exp_data["references"],
                 "prediction": "PNEUMONIA",
-                "confidence": 0.9,
+                "confidence": 0.91,
             },
         )
-        self.assertEqual(r_verify.status_code, 503)
+        self.assertEqual(r_verify.status_code, 200)
+        ver_data = r_verify.json()
+        self.assertEqual(ver_data["verification_status"], "VERIFIED")
+        self.assertEqual(ver_data["contradicted_claims"], 0)
+        self.assertGreaterEqual(ver_data["faithfulness_score"], 0.75)
+
+        r_bad_verify = client.post(
+            "/api/ai/verify",
+            json={
+                "explanation": "Le modèle confirme une pneumonie avec une confiance de 99.0% [D01].",
+                "references": exp_data["references"],
+                "prediction": "NORMAL",
+                "confidence": 0.62,
+            },
+        )
+        self.assertEqual(r_bad_verify.status_code, 200)
+        self.assertEqual(r_bad_verify.json()["verification_status"], "CONTRADICTED")
 
 
 if __name__ == "__main__":

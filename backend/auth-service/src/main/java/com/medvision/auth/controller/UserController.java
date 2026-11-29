@@ -1,5 +1,6 @@
 package com.medvision.auth.controller;
 
+import com.medvision.auth.dto.PatientAccountRequest;
 import com.medvision.auth.dto.UserRequest;
 import com.medvision.auth.dto.UserResponse;
 import com.medvision.auth.dto.UserUpdateRequest;
@@ -42,6 +43,11 @@ public class UserController {
     @PostMapping
     public ResponseEntity<UserResponse> create(@Valid @RequestBody UserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(userService.create(request));
+    }
+
+    @PostMapping("/patients")
+    public ResponseEntity<UserResponse> createPatientAccount(@Valid @RequestBody PatientAccountRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userService.createPatientAccount(request));
     }
 
     @PutMapping("/{id}")

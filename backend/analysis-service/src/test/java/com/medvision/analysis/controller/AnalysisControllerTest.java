@@ -32,8 +32,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.springframework.http.MediaType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -172,5 +175,69 @@ class AnalysisControllerTest {
         var stored = resultRepository.findAll();
         assertThat(stored).hasSize(1);
         assertThat(stored.get(0).getStatus()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void validationPublicationWorkflowPdfExportAndPatientIsolation() throws Exception {
+        when(examClient.getExamById(40L)).thenReturn(
+                new ExamSummaryDto(40L, 5L, Instant.now(), "CHEST_XRAY", "Fièvre", "READY_FOR_ANALYSIS", 88L));
+        when(examClient.getImageBytes(88L)).thenReturn(new byte[]{1, 2, 3, 4});
+        when(aiInferenceClient.predict(any(AiPredictRequest.class))).thenReturn(
+                new AiPredictResponse("PNEUMONIA", 0.912, "resnet18", "v2.0", "COMPLETED", "base64img", "bas droite"));
+        when(patientClient.getPatientById(5L)).thenReturn(
+                new PatientSummaryDto(5L, "P-55556666", "Omar", "Berrada", 1982, "M", "omar@medvision.local", false));
+
+        MvcResult created = mockMvc.perform(post("/api/exams/40/analyze"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.validationStatus").value("DRAFT"))
+                .andReturn();
+
+        long resultId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        // Patient cannot view DRAFT result
+        mockMvc.perform(get("/api/results/{id}/details", resultId)
+                        .header("X-Auth-Role", "PATIENT")
+                        .header("X-Auth-Patient-Id", "5"))
+                .andExpect(status().isForbidden());
+
+        // Doctor validates and publishes report
+        mockMvc.perform(patch("/api/results/{id}/validate", resultId)
+                        .header("X-Auth-Username", "dr.sara")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "status": "PUBLISHED",
+                                  "doctorComment": "Foyer basal droit confirmé, antibiothérapie prescrite."
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.validationStatus").value("PUBLISHED"))
+                .andExpect(jsonPath("$.validatedBy").value("dr.sara"))
+                .andExpect(jsonPath("$.publishedAt").isNotEmpty());
+
+        // Patient owns result #5 and sees it once PUBLISHED
+        mockMvc.perform(get("/api/patients/5/results")
+                        .header("X-Auth-Role", "PATIENT")
+                        .header("X-Auth-Patient-Id", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        // Wrong patient gets 403 Forbidden (IDOR check)
+        mockMvc.perform(get("/api/results/{id}/details", resultId)
+                        .header("X-Auth-Role", "PATIENT")
+                        .header("X-Auth-Patient-Id", "999"))
+                .andExpect(status().isForbidden());
+
+        // PDF report downloads cleanly
+        MvcResult pdfRes = mockMvc.perform(get("/api/results/{id}/pdf", resultId)
+                        .header("X-Auth-Role", "PATIENT")
+                        .header("X-Auth-Patient-Id", "5"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andReturn();
+
+        byte[] pdfBytes = pdfRes.getResponse().getContentAsByteArray();
+        assertThat(pdfBytes.length).isGreaterThan(500);
+        assertThat(new String(pdfBytes, 0, 4)).isEqualTo("%PDF");
     }
 }

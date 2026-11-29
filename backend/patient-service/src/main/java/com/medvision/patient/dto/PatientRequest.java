@@ -1,5 +1,6 @@
 package com.medvision.patient.dto;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -23,6 +24,13 @@ public record PatientRequest(
 
         @NotBlank(message = "Le genre est obligatoire")
         @Pattern(regexp = "(?i)^(M|F|MALE|FEMALE|OTHER)$", message = "Genre invalide (M, F ou OTHER)")
-        String gender
+        String gender,
+
+        @Email(message = "Format d'email invalide")
+        @Size(max = 160)
+        String email
 ) {
+    public PatientRequest(String firstName, String lastName, Integer birthYear, String gender) {
+        this(firstName, lastName, birthYear, gender, null);
+    }
 }

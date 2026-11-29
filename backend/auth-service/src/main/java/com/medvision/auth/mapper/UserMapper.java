@@ -14,6 +14,7 @@ public class UserMapper {
                 user.getFullName(),
                 user.getEmail(),
                 user.getRole(),
+                user.getPatientId(),
                 user.isActive(),
                 user.getCreatedAt()
         );

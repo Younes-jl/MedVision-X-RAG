@@ -40,14 +40,24 @@ public class NotificationListener {
                 ? defaultRecipient
                 : event.recipientEmail().trim();
 
+        boolean isPublishedReport = "REPORT_PUBLISHED".equalsIgnoreCase(event.eventType());
         boolean highPriority = "PNEUMONIA".equalsIgnoreCase(event.prediction());
-        String subject = String.format(Locale.ROOT, "%s[MedVision AI] Résultat #%d — Patient %s : %s",
-                highPriority ? "[ALERTE PRIORITAIRE] " : "",
-                event.resultId(),
-                event.patientCode() != null ? event.patientCode() : "#" + event.patientId(),
-                event.prediction());
 
-        String body = buildEmailBody(event);
+        String subject;
+        if (isPublishedReport) {
+            subject = String.format(Locale.ROOT,
+                    "[MedVision X-RAG] Votre compte-rendu d'analyse #%d est disponible (%s)",
+                    event.resultId(),
+                    event.patientCode() != null ? event.patientCode() : "#" + event.patientId());
+        } else {
+            subject = String.format(Locale.ROOT, "%s[MedVision AI] Résultat #%d — Patient %s : %s",
+                    highPriority ? "[ALERTE PRIORITAIRE] " : "",
+                    event.resultId(),
+                    event.patientCode() != null ? event.patientCode() : "#" + event.patientId(),
+                    event.prediction());
+        }
+
+        String body = isPublishedReport ? buildPublishedReportBody(event) : buildEmailBody(event);
 
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(fromAddress);
@@ -72,6 +82,38 @@ public class NotificationListener {
                 deliveryStatus,
                 Instant.now()
         ));
+    }
+
+    private String buildPublishedReportBody(AnalysisCompletedEvent event) {
+        String comment = (event.doctorComment() != null && !event.doctorComment().isBlank())
+                ? event.doctorComment()
+                : "Validé par le médecin référent.";
+        return String.format(Locale.ROOT,
+                """
+                Bonjour %s,
+
+                Votre compte-rendu d'imagerie thoracique (Résultat #%d · Examen #%d) a été validé et publié par votre médecin sur votre Espace Patient MedVision X-RAG.
+
+                - Dossier Patient : %s
+                - Résultat IA     : %s (Confiance : %.2f %%)
+                - Zone analysée   : %s
+                - Conclusion médicale : %s
+                - Date de publication : %s
+
+                Vous pouvez consulter le rapport détaillé et télécharger le PDF officiel depuis votre Espace Patient.
+
+                Prototype académique de recherche (EMSI) — ne remplace pas une consultation physique.
+                """,
+                event.patientName() != null ? event.patientName() : "Patient",
+                event.resultId(),
+                event.examId(),
+                event.patientCode() != null ? event.patientCode() : "#" + event.patientId(),
+                event.prediction(),
+                event.confidence() * 100.0,
+                (event.heatmapRegion() != null && !event.heatmapRegion().isBlank()) ? event.heatmapRegion() : "Globale",
+                comment,
+                event.timestamp() != null ? event.timestamp() : Instant.now()
+        );
     }
 
     private String buildEmailBody(AnalysisCompletedEvent event) {

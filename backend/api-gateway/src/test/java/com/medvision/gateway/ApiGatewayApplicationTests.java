@@ -82,4 +82,44 @@ class ApiGatewayApplicationTests {
                 .expectBody()
                 .jsonPath("$.status").isEqualTo(401);
     }
+
+    @Test
+    void patientRoleCannotListAllPatientsOrMutateAndTechnicianCannotCreatePatientAccount() {
+        String patientJwt = Jwts.builder()
+                .subject("patient.amina")
+                .claim("role", "PATIENT")
+                .claim("patientId", 12L)
+                .issuedAt(new Date())
+                .expiration(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
+                .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        webTestClient.get()
+                .uri("/api/patients")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + patientJwt)
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody()
+                .jsonPath("$.status").isEqualTo(403);
+
+        webTestClient.post()
+                .uri("/api/patients")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + patientJwt)
+                .exchange()
+                .expectStatus().isForbidden();
+
+        String techJwt = Jwts.builder()
+                .subject("tech.omar")
+                .claim("role", "TECHNICIAN")
+                .issuedAt(new Date())
+                .expiration(Date.from(Instant.now().plus(1, ChronoUnit.HOURS)))
+                .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        webTestClient.post()
+                .uri("/api/users/patients")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + techJwt)
+                .exchange()
+                .expectStatus().isForbidden();
+    }
 }

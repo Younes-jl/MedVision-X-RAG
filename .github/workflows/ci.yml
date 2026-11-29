@@ -33,9 +33,9 @@ jobs:
           cache: pip
           cache-dependency-path: ai-service/requirements.txt
       - name: Install FastAPI test dependencies
-        run: pip install fastapi uvicorn pydantic pillow numpy httpx pytest python-multipart
-      - name: Run ai-service API tests
-        run: pytest ai-service/tests/test_api.py -v
+        run: pip install fastapi uvicorn pydantic pillow numpy httpx pytest python-multipart pandas matplotlib scikit-learn
+      - name: Run ai-service API, RAG and XAI tests
+        run: pytest ai-service/tests -v
 
   frontend:
     name: React Frontend (Vite Build)

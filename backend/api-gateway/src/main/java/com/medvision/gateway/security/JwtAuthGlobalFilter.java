@@ -22,6 +22,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 @Component
 public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
@@ -32,6 +33,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
             "/actuator/health",
             "/actuator/info"
     );
+    private static final Set<String> CLINICAL_ACCOUNT_CREATORS = Set.of("ADMIN", "DOCTOR", "RADIOLOGIST");
 
     private final SecretKey signingKey;
 
@@ -76,17 +78,50 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
             return reject(exchange, HttpStatus.UNAUTHORIZED, "Token JWT invalide");
         }
 
-        String role = String.valueOf(claims.get("role"));
-        if ((path.startsWith("/api/users") || path.startsWith("/api/ai")) && !"ADMIN".equalsIgnoreCase(role)) {
+        String role = String.valueOf(claims.get("role")).toUpperCase();
+        String patientIdClaim = claims.get("patientId") != null ? String.valueOf(claims.get("patientId")) : null;
+
+        if (path.startsWith("/api/users/patients")) {
+            if (!CLINICAL_ACCOUNT_CREATORS.contains(role)) {
+                return reject(exchange, HttpStatus.FORBIDDEN, "Accès réservé aux médecins et administrateurs");
+            }
+        } else if ((path.startsWith("/api/users") || path.startsWith("/api/ai")) && !"ADMIN".equals(role)) {
             return reject(exchange, HttpStatus.FORBIDDEN, "Accès réservé aux administrateurs");
         }
 
-        ServerHttpRequest mutated = request.mutate()
-                .header("X-Auth-Username", claims.getSubject())
-                .header("X-Auth-Role", role)
-                .build();
+        if ("PATIENT".equals(role) && !isAllowedForPatient(request.getMethod(), path, patientIdClaim)) {
+            return reject(exchange, HttpStatus.FORBIDDEN, "Accès refusé pour l'espace patient");
+        }
 
-        return chain.filter(exchange.mutate().request(mutated).build());
+        ServerHttpRequest.Builder mutatedBuilder = request.mutate()
+                .header("X-Auth-Username", claims.getSubject())
+                .header("X-Auth-Role", role);
+        if (patientIdClaim != null) {
+            mutatedBuilder.header("X-Auth-Patient-Id", patientIdClaim);
+        }
+
+        return chain.filter(exchange.mutate().request(mutatedBuilder.build()).build());
+    }
+
+    private boolean isAllowedForPatient(HttpMethod method, String path, String patientId) {
+        if (method != HttpMethod.GET) {
+            return false;
+        }
+        if (path.startsWith("/api/auth/")) {
+            return true;
+        }
+        if (patientId != null && !patientId.isBlank()) {
+            String patientPrefix = "/api/patients/" + patientId;
+            if (path.equals(patientPrefix)
+                    || path.equals(patientPrefix + "/medical-record")
+                    || path.equals(patientPrefix + "/results")) {
+                return true;
+            }
+        }
+        if (path.matches("^/api/results/\\d+/(details|pdf)$")) {
+            return true;
+        }
+        return path.matches("^/api/exams/\\d+$") || path.startsWith("/api/exams/images/");
     }
 
     private boolean isPublicPath(String path) {

@@ -1,7 +1,193 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+@layer base {
+  html {
+    @apply scroll-smooth antialiased;
+  }
+  body {
+    @apply bg-slate-50 text-slate-900 font-sans;
+  }
+  ::selection {
+    @apply bg-brand-200 text-brand-900;
+  }
+}
+
+@layer components {
+  /* Glass morphism card */
+  .glass-card {
+    @apply bg-white/85 backdrop-blur-xl border border-slate-200/70 shadow-card transition-all duration-300;
+  }
+  .glass-card:hover {
+    @apply shadow-card-hover;
+  }
+
+  /* Stat card with colored accent */
+  .stat-card {
+    @apply relative overflow-hidden rounded-2xl bg-white p-5 shadow-card
+           border border-slate-200/80 transition-all duration-300;
+  }
+  .stat-card:hover {
+    @apply shadow-card-hover -translate-y-0.5 border-slate-300/80;
+  }
+  .stat-card::before {
+    content: '';
+    @apply absolute left-0 top-0 h-full w-1.5 rounded-l-2xl;
+  }
+  .stat-card-brand::before { @apply bg-brand-500; }
+  .stat-card-emerald::before { @apply bg-emerald-500; }
+  .stat-card-rose::before { @apply bg-rose-500; }
+  .stat-card-amber::before { @apply bg-amber-500; }
+  .stat-card-sky::before { @apply bg-sky-500; }
+  .stat-card-medical::before { @apply bg-medical-500; }
+
+  /* Gradient text */
+  .gradient-text {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-brand-600 via-brand-500 to-medical-500;
+  }
+
+  /* Badge pill */
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold
+           tracking-wide transition-colors;
+  }
+  .badge-pneumonia {
+    @apply bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200;
+  }
+  .badge-normal {
+    @apply bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200;
+  }
+  .badge-active {
+    @apply bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200;
+  }
+  .badge-archived {
+    @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200;
+  }
+  .badge-admin {
+    @apply bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200;
+  }
+  .badge-doctor {
+    @apply bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200;
+  }
+  .badge-medical {
+    @apply bg-medical-50 text-medical-700 ring-1 ring-inset ring-medical-200;
+  }
+
+  /* Primary button */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl
+           bg-gradient-to-r from-brand-600 to-brand-700 px-5 py-2.5 text-sm font-semibold text-white
+           shadow-sm shadow-brand-600/25
+           hover:from-brand-700 hover:to-brand-800 hover:shadow-md hover:shadow-brand-600/30
+           active:scale-[0.98]
+           disabled:opacity-50 disabled:cursor-not-allowed
+           transition-all duration-200;
+  }
+
+  /* Medical Teal button */
+  .btn-medical {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl
+           bg-gradient-to-r from-medical-600 to-medical-700 px-5 py-2.5 text-sm font-semibold text-white
+           shadow-sm shadow-medical-600/25
+           hover:from-medical-700 hover:to-medical-800 hover:shadow-md
+           active:scale-[0.98]
+           disabled:opacity-50 disabled:cursor-not-allowed
+           transition-all duration-200;
+  }
+
+  /* Secondary button */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl
+           bg-white px-4 py-2.5 text-sm font-semibold text-slate-700
+           border border-slate-200 shadow-sm
+           hover:bg-slate-50 hover:border-slate-300
+           active:scale-[0.98]
+           disabled:opacity-50 disabled:cursor-not-allowed
+           transition-all duration-200;
+  }
+
+  /* Danger button */
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl
+           bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white
+           shadow-sm shadow-rose-600/20
+           hover:bg-rose-700
+           active:scale-[0.98]
+           disabled:opacity-50 disabled:cursor-not-allowed
+           transition-all duration-200;
+  }
+
+  /* Input field */
+  .input-field {
+    @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5
+           text-sm text-slate-900 placeholder-slate-400
+           shadow-sm
+           focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100
+           transition-all duration-200;
+  }
+
+  /* Table styles */
+  .table-header {
+    @apply border-b border-slate-200/80 bg-slate-50/90 text-xs font-semibold
+           uppercase tracking-wider text-slate-500;
+  }
+  .table-row {
+    @apply border-b border-slate-100 transition-colors hover:bg-brand-50/40;
+  }
+
+  /* Page container */
+  .page-enter {
+    @apply animate-fade-in;
+  }
+
+  /* Sidebar nav item */
+  .nav-item {
+    @apply flex items-center gap-3 rounded-xl px-3.5 py-2.5
+           text-sm font-medium transition-all duration-200;
+  }
+  .nav-item-active {
+    @apply bg-white/15 text-white shadow-sm ring-1 ring-inset ring-white/15;
+  }
+  .nav-item-inactive {
+    @apply text-slate-300/80 hover:text-white hover:bg-white/10;
+  }
+
+  /* Subtle dark radiology viewer grid */
+  .xray-viewport {
+    background-color: #060913;
+    background-image:
+      linear-gradient(rgba(99, 102, 241, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(99, 102, 241, 0.06) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  /* Skeleton loading */
+  .skeleton {
+    @apply bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200
+           bg-[length:200%_100%] animate-shimmer rounded-lg;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  @apply bg-transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-slate-300 rounded-full hover:bg-slate-400;
+}
+
+/* Toast animations */
+.toast-enter {
+  animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(30px) scale(0.96); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
 }

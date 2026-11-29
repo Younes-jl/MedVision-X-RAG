@@ -1,8 +1,10 @@
 package com.medvision.auth.service;
 
+import com.medvision.auth.dto.PatientAccountRequest;
 import com.medvision.auth.dto.UserRequest;
 import com.medvision.auth.dto.UserResponse;
 import com.medvision.auth.dto.UserUpdateRequest;
+import com.medvision.auth.entity.Role;
 import com.medvision.auth.entity.User;
 import com.medvision.auth.exception.ConflictException;
 import com.medvision.auth.exception.UserNotFoundException;
@@ -61,9 +63,22 @@ public class UserService {
         user.setFullName(request.fullName().trim());
         user.setEmail(normalizedEmail);
         user.setRole(request.role());
+        user.setPatientId(request.patientId());
         user.setActive(true);
 
         return mapper.toResponse(repository.save(user));
+    }
+
+    @Transactional
+    public UserResponse createPatientAccount(PatientAccountRequest request) {
+        return create(new UserRequest(
+                request.username(),
+                request.password(),
+                request.fullName(),
+                request.email(),
+                Role.PATIENT,
+                request.patientId()
+        ));
     }
 
     @Transactional

@@ -37,6 +37,9 @@ public class User {
     @Column(nullable = false, length = 32)
     private Role role;
 
+    @Column(name = "patient_id")
+    private Long patientId;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -107,6 +110,14 @@ public class User {
 
     public void setRole(Role role) {
         this.role = role;
+    }
+
+    public Long getPatientId() {
+        return patientId;
+    }
+
+    public void setPatientId(Long patientId) {
+        this.patientId = patientId;
     }
 
     public boolean isActive() {

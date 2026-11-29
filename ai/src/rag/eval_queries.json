@@ -1,0 +1,82 @@
+[
+  {
+    "id": "Q01",
+    "query": "opacité alvéolaire consolidation bronchogramme aérique pneumonie bactérienne",
+    "relevant_ids": ["D01", "D14"]
+  },
+  {
+    "id": "Q02",
+    "query": "infiltrats interstitiels diffus bilatéraux pneumonie virale",
+    "relevant_ids": ["D02", "D01"]
+  },
+  {
+    "id": "Q03",
+    "query": "champs pulmonaires clairs index cardiothoracique médiastin normal",
+    "relevant_ids": ["D03", "D13"]
+  },
+  {
+    "id": "Q04",
+    "query": "hyperactivation zone bas droite lobe inférieur cul-de-sac costophrénique",
+    "relevant_ids": ["D04", "D01"]
+  },
+  {
+    "id": "Q05",
+    "query": "région périhilaire milieu gauche milieu centre enfant épaississement bronchique",
+    "relevant_ids": ["D05", "D02"]
+  },
+  {
+    "id": "Q06",
+    "query": "sommets pulmonaires apex haut gauche clavicule artefact superposition",
+    "relevant_ids": ["D06", "D13"]
+  },
+  {
+    "id": "Q07",
+    "query": "carte thermique gradients dernière couche convolutionnelle résolution Grad-CAM",
+    "relevant_ids": ["D07"]
+  },
+  {
+    "id": "Q08",
+    "query": "Vision Transformer ViT patchs 16x16 matrices attention token CLS",
+    "relevant_ids": ["D08", "D07"]
+  },
+  {
+    "id": "Q09",
+    "query": "probabilité confiance modérée calibration Expected Calibration Error Brier",
+    "relevant_ids": ["D09"]
+  },
+  {
+    "id": "Q10",
+    "query": "dégradation bruit gaussien flou défocalisation stabilité flip",
+    "relevant_ids": ["D10", "D11"]
+  },
+  {
+    "id": "Q11",
+    "query": "surexposition luminosité contraste faible Spearman ROC-AUC",
+    "relevant_ids": ["D11", "D10"]
+  },
+  {
+    "id": "Q12",
+    "query": "fuite données patient data leakage StratifiedGroupKFold MD5",
+    "relevant_ids": ["D12"]
+  },
+  {
+    "id": "Q13",
+    "query": "symétrie clavicules degré inspiration arcs costaux qualité cliché",
+    "relevant_ids": ["D13", "D03"]
+  },
+  {
+    "id": "Q14",
+    "query": "atélectasie épanchement pleural œdème cardiogénique diagnostic différentiel",
+    "relevant_ids": ["D14", "D01"]
+  },
+  {
+    "id": "Q15",
+    "query": "hallucinations LLM vérification NLI prédiction citations preuves",
+    "relevant_ids": ["D15", "D16"]
+  },
+  {
+    "id": "Q16",
+    "query": "prototype académique dispositif médical validation radiologue",
+    "relevant_ids": ["D16", "D15"]
+  }
+]

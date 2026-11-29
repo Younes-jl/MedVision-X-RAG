@@ -36,6 +36,9 @@ public class Patient {
     @Column(nullable = false, length = 16)
     private String gender;
 
+    @Column(length = 160)
+    private String email;
+
     @Column(nullable = false)
     private boolean archived = false;
 
@@ -109,6 +112,14 @@ public class Patient {
 
     public void setGender(String gender) {
         this.gender = gender;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
     }
 
     public boolean isArchived() {

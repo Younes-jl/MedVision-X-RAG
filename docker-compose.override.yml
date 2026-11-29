@@ -34,5 +34,3 @@ services:
     ports: ["8000:8000"]
   api-gateway:
     ports: ["8080:8080"]
-  frontend:
-    ports: ["8088:80"]

@@ -1,0 +1,114 @@
+[
+  {
+    "id": "D01",
+    "title": "Consolidation alvéolaire dans la pneumonie bactérienne",
+    "source": "Fleischner Society Glossary of Terms for Thoracic Imaging",
+    "category": "clinical_pneumonia",
+    "text": "Une pneumonie bactérienne aiguë se manifeste classiquement sur une radiographie thoracique de face par une opacité alvéolaire dense, homogène ou hétérogène (consolidation), souvent systématisée à un lobe ou un segment pulmonaire, fréquemment située dans les champs pulmonaires inférieurs ou moyens. La présence d'un bronchogramme aérique au sein de l'opacité renforce l'orientation vers un syndrome alvéolaire infectieux."
+  },
+  {
+    "id": "D02",
+    "title": "Pneumonie virale et infiltrats interstitiels bilatéraux",
+    "source": "Kermany et al. (2018), Cell — Identifying Medical Diagnoses and Treatable Diseases by Image-Based Deep Learning",
+    "category": "clinical_pneumonia",
+    "text": "Les pneumonies virales produisent plus fréquemment des opacités réticulo-nodulaires ou interstitielles diffuses et bilatérales, prédominant en régions périhilaires et basales, avec un aspect moins focal que les consolidations lobaires bactériennes. La distinction radiologique pure reste toutefois limitée sans corrélation clinique et biologique."
+  },
+  {
+    "id": "D03",
+    "title": "Critères d'une radiographie thoracique normale",
+    "source": "Radiopaedia / Société Française de Radiologie — Sémiologie thoracique",
+    "category": "clinical_normal",
+    "text": "Une radiographie thoracique normale présente des champs pulmonaires clairs et symétriques des apex aux bases, sans foyer d'opacité parenchymateuse, des culs-de-sac costodiaphragmatiques libres et aigus, un index cardiothoracique inférieur à 0.5 sur cliché postéro-antérieur en inspiration profonde, ainsi qu'un médiastin centré et des hiles de taille normale."
+  },
+  {
+    "id": "D04",
+    "title": "Interprétation topographique des régions bas droite et bas gauche",
+    "source": "Guide d'interprétation radiologique thoracique OMS",
+    "category": "anatomy",
+    "text": "Une hyperactivation localisée dans le tiers inférieur (bas droite ou bas gauche) correspond aux lobes inférieurs et aux culs-de-sac costophréniques. En région bas droite, une opacité peut correspondre à une pneumonie du lobe inférieur droit ou du lobe moyen, alors qu'à gauche l'effacement de la silhouette cardiaque suggère une atteinte lingulaire et celle de la coupole diaphragmatique une atteinte lobaire inférieure."
+  },
+  {
+    "id": "D05",
+    "title": "Interprétation des zones moyennes (milieu droite / milieu gauche / centre)",
+    "source": "Guide d'interprétation radiologique thoracique OMS",
+    "category": "anatomy",
+    "text": "Une concentration d'attribution dans le tiers moyen ou central (milieu gauche, milieu droite, milieu centre) couvre les hiles pulmonaires, les vaisseaux périhilaires et la région rétro-hilaire. Chez l'enfant, la pneumonie périhilaire s'accompagne souvent d'un épaississement bronchique ou d'opacités parahilaires à distinguer de la trame vasculaire normale."
+  },
+  {
+    "id": "D06",
+    "title": "Interprétation des sommets pulmonaires (haut droite / haut gauche)",
+    "source": "Fleischner Society Glossary of Terms for Thoracic Imaging",
+    "category": "anatomy",
+    "text": "Les localisations dans le tiers supérieur (haut droite ou haut gauche) intéressent les apex pulmonaires et les segments apicaux des lobes supérieurs. Les artefacts de superposition claviculaire ou de scapulas mal dégagées peuvent parfois simuler une asymétrie de densité au niveau des sommets et doivent être vérifiés."
+  },
+  {
+    "id": "D07",
+    "title": "Principe et limites de Grad-CAM en imagerie médicale",
+    "source": "Selvaraju et al. (2017), ICCV — Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization",
+    "category": "xai",
+    "text": "Grad-CAM pondère les cartes d'activation de la dernière couche convolutionnelle par les gradients moyens de la classe prédite. La carte thermique indique quelles zones spatiales ont le plus contribué au score du réseau, mais possède une résolution spatiale grossière (par ex. 7x7 ou 14x14 rééchantillonnée à 224x224) et ne constitue pas une segmentation clinique exacte des lésions."
+  },
+  {
+    "id": "D08",
+    "title": "Attention Rollout pour Vision Transformers (ViT)",
+    "source": "Abnar & Zuidema (2020), ACL — Quantifying Attention Flow in Transformers",
+    "category": "xai",
+    "text": "Dans un Vision Transformer (ViT-tiny découpé en patchs 16x16), Attention Rollout propage récursivement les matrices d'auto-attention à travers toutes les couches en incluant les connexions résiduelles (0.5 A + 0.5 I). Cela permet d'extraire la contribution des patchs visuels vers le token [CLS] et de visualiser le focus global du modèle sans nécessiter de couches convolutionnelles."
+  },
+  {
+    "id": "D09",
+    "title": "Calibration des probabilités (ECE et Brier Score)",
+    "source": "Guo et al. (2017), ICML — On Calibration of Modern Neural Networks",
+    "category": "calibration",
+    "text": "La confiance softmax d'un réseau profond ne reflète pas toujours sa précision réelle. L'Expected Calibration Error (ECE) mesure l'écart moyen pondéré entre probabilité prédite et fréquence empirique de succès, tandis que le Brier Score pénalise l'erreur quadratique moyenne des probabilités. Une confiance modérée (entre 0.50 et 0.75) traduit une incertitude nécessitant une relecture médicale attentive."
+  },
+  {
+    "id": "D10",
+    "title": "Sensibilité au bruit gaussien et au flou optique",
+    "source": "MedVision X-RAG — Protocole de robustesse en radiographie",
+    "category": "robustness",
+    "text": "L'ajout de bruit gaussien (sigma élevé) ou de flou de défocalisation dégrade les hautes fréquences texturales des alvéoles et des bords bronchiques, pouvant provoquer un basculement de prédiction (flip) ou un déplacement de la carte Grad-CAM. Lorsque le niveau de bruit signalé n'est pas nul, le score de confiance doit être interprété avec prudence et l'image brute vérifiée pour écarter tout artefact."
+  },
+  {
+    "id": "D11",
+    "title": "Impact des variations de luminosité et de contraste",
+    "source": "MedVision X-RAG — Protocole de robustesse en radiographie",
+    "category": "robustness",
+    "text": "Un cliché surexposé (luminosité élevée) ou faiblement contrasté réduit la séparation entre parenchyme aéré noir et condensations blanches. La normalisation ImageNet appliquée avant inférence atténue partiellement ces dérives mais un faible contraste sévère diminue l'aire sous la courbe ROC-AUC et la corrélation de Spearman des cartes d'explicabilité."
+  },
+  {
+    "id": "D12",
+    "title": "Importance de la séparation par patient (anti data-leakage)",
+    "source": "Roberts et al. (2021), Nature Machine Intelligence — Common pitfalls in machine learning for COVID-19 detection",
+    "category": "methodology",
+    "text": "Les jeux de radiographies comportent souvent plusieurs clichés par patient. Une séparation aléatoire image par image répartit le même patient entre train et test, surestimant artificiellement les performances. L'utilisation de StratifiedGroupKFold groupé par identifiant patient avec déduplication MD5 garantit une évaluation non biaisée."
+  },
+  {
+    "id": "D13",
+    "title": "Critères techniques de qualité d'un cliché thoracique",
+    "source": "ACR Practice Parameter for the Performance of Pediatric and Adult Chest Radiography",
+    "category": "quality",
+    "text": "Avant d'interpréter une prédiction automatisée, le radiologue vérifie la symétrie des clavicules (absence de rotation), le degré d'inspiration (visualisation d'au moins 6 arcs costaux antérieurs ou 9 à 10 arcs postérieurs) et la pénétration correcte permettant de distinguer les disques intervertébraux derrière le cœur."
+  },
+  {
+    "id": "D14",
+    "title": "Diagnostics différentiels des opacités pulmonaires",
+    "source": "Mandell et al. — Infectious Diseases Society of America / ATS Guidelines",
+    "category": "differential",
+    "text": "Une opacité pulmonaire détectée comme pneumonie par un classifieur binaire (NORMAL vs PNEUMONIA) peut correspondre en clinique à d'autres étiologies : atélectasie, épanchement pleural, œdème pulmonaire cardiogénique, hémorragie alvéolaire ou lésion tumorale. Le classifieur binaire ne couvre pas ces classes et impose un diagnostic différentiel humain."
+  },
+  {
+    "id": "D15",
+    "title": "Vérification NLI contre les hallucinations cliniques",
+    "source": "MedVision X-RAG — Pipeline de vérification par inférence en langage naturel",
+    "category": "rag_verification",
+    "text": "Pour limiter les hallucinations des modèles de langage, chaque affirmation de l'explication générée doit être ancrée sur des passages biomédicaux récupérés par recherche hybride (BM25 + embeddings denses) et contrôlée par un vérificateur NLI vérifiant la cohérence entre prédiction, confiance numérique et preuves textuelles."
+  },
+  {
+    "id": "D16",
+    "title": "Statut académique et périmètre non médical du prototype",
+    "source": "Charte éthique et réglementaire MedVision X-RAG",
+    "category": "disclaimer",
+    "text": "MedVision X-RAG est un prototype académique de recherche à vocation pédagogique et scientifique. Ses prédictions, cartes d'attention et synthèses textuelles ne constituent en aucun cas un dispositif médical certifié ni un diagnostic clinique, et doivent obligatoirement être validées par un médecin ou radiologue qualifié."
+  }
+]
