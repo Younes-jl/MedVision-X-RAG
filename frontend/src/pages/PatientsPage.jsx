@@ -337,14 +337,14 @@ export function PatientsPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Email patient (optionnel — pour notifications PDF)
+                  E-mail du patient (facultatif, pour partager les comptes-rendus)
                 </label>
                 <input
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className="input-field"
-                  placeholder="patient@medvision.local"
+                  placeholder="patient@exemple.fr"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">

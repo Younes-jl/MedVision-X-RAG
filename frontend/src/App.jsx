@@ -3,7 +3,6 @@ import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
-import { ArchitecturePage } from './pages/ArchitecturePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExamDetailPage } from './pages/ExamDetailPage';
 import { LoginPage } from './pages/LoginPage';
@@ -13,7 +12,6 @@ import { PatientsPage } from './pages/PatientsPage';
 import { ResultDetailPage } from './pages/ResultDetailPage';
 import { ResultsPage } from './pages/ResultsPage';
 import { UsersPage } from './pages/UsersPage';
-import { XaiRagLabPage } from './pages/XaiRagLabPage';
 
 export default function App() {
   return (
@@ -35,8 +33,6 @@ export default function App() {
                   <Route path="/patients/:id" element={<PatientDetailPage />} />
                   <Route path="/exams/:id" element={<ExamDetailPage />} />
                   <Route path="/results" element={<ResultsPage />} />
-                  <Route path="/xai-rag" element={<XaiRagLabPage />} />
-                  <Route path="/architecture" element={<ArchitecturePage />} />
                 </Route>
 
                 <Route path="/results/:id" element={<ResultDetailPage />} />

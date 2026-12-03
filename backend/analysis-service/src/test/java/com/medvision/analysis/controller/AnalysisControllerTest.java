@@ -9,6 +9,7 @@ import com.medvision.analysis.dto.AiPredictRequest;
 import com.medvision.analysis.dto.AiPredictResponse;
 import com.medvision.analysis.dto.AnalysisCompletedEvent;
 import com.medvision.analysis.dto.ExamSummaryDto;
+import com.medvision.analysis.dto.ModelEvaluationResponse;
 import com.medvision.analysis.dto.PatientSummaryDto;
 import com.medvision.analysis.repository.AIResultRepository;
 import com.medvision.analysis.repository.IdempotencyRecordRepository;
@@ -23,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,7 +83,19 @@ class AnalysisControllerTest {
                 new ExamSummaryDto(10L, 1L, Instant.now(), "CHEST_XRAY", "Fièvre", "READY_FOR_ANALYSIS", 55L));
         when(examClient.getImageBytes(55L)).thenReturn(new byte[]{1, 2, 3, 4});
         when(aiInferenceClient.predict(any(AiPredictRequest.class))).thenReturn(
-                new AiPredictResponse("PNEUMONIA", 0.9312, "resnet18", "v1.0", "COMPLETED", "base64img", "lower-right"));
+                new AiPredictResponse(
+                        "PNEUMONIA",
+                        0.9312,
+                        "legacy_cnn",
+                        "v1.0",
+                        "COMPLETED",
+                        "base64img",
+                        "lower-right",
+                        List.of(
+                                new ModelEvaluationResponse("CNN", "PNEUMONIA", 0.9312, "COMPLETED", null),
+                                new ModelEvaluationResponse("ViT", null, null, "UNAVAILABLE", "Poids ViT entraînés indisponibles."),
+                                new ModelEvaluationResponse("XGBoost", "NORMAL", 0.812, "COMPLETED", null)
+                        )));
         when(patientClient.getPatientById(1L)).thenReturn(
                 new PatientSummaryDto(1L, "P-11112222", "Nadia", "Kabbaj", 1990, "F", false));
         when(patientClient.getPatientCount()).thenReturn(Map.of("total", 4L));
@@ -92,7 +106,10 @@ class AnalysisControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.prediction").value("PNEUMONIA"))
                 .andExpect(jsonPath("$.confidence").value(0.9312))
-                .andExpect(jsonPath("$.modelName").value("resnet18"))
+                .andExpect(jsonPath("$.modelName").value("legacy_cnn"))
+                .andExpect(jsonPath("$.modelEvaluations[0].modelName").value("CNN"))
+                .andExpect(jsonPath("$.modelEvaluations[1].status").value("UNAVAILABLE"))
+                .andExpect(jsonPath("$.modelEvaluations[2].confidence").value(0.812))
                 .andReturn();
 
         JsonNode created = objectMapper.readTree(first.getResponse().getContentAsString());
@@ -121,6 +138,8 @@ class AnalysisControllerTest {
                 .andExpect(jsonPath("$.result.id").value(resultId))
                 .andExpect(jsonPath("$.exam.id").value(10))
                 .andExpect(jsonPath("$.patient.patientCode").value("P-11112222"))
+                .andExpect(jsonPath("$.result.modelEvaluations.length()").value(3))
+                .andExpect(jsonPath("$.result.modelEvaluations[2].modelName").value("XGBoost"))
                 .andExpect(jsonPath("$.warnings.length()").value(0))
                 .andExpect(jsonPath("$.partial").value(false));
 
@@ -220,7 +239,8 @@ class AnalysisControllerTest {
                         .header("X-Auth-Role", "PATIENT")
                         .header("X-Auth-Patient-Id", "5"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].modelEvaluations.length()").value(0));
 
         // Wrong patient gets 403 Forbidden (IDOR check)
         mockMvc.perform(get("/api/results/{id}/details", resultId)

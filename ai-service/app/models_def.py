@@ -105,6 +105,14 @@ def build_model(name: str):
     raise ValueError(f"Modèle inconnu : {name}")
 
 
+def build_vit_comparison_model():
+    """Build the ViT-B/16 architecture used by the comparison checkpoint."""
+    _require_torch()
+    model = models.vit_b_16(weights=None)
+    model.heads.head = nn.Linear(model.heads.head.in_features, 2)
+    return model
+
+
 def resolve_model_path(model_dir: str, model_name: str) -> Optional[Path]:
     """Find the checkpoint file for ``model_name`` inside ``model_dir``."""
     base = Path(model_dir)
@@ -121,13 +129,16 @@ def resolve_model_path(model_dir: str, model_name: str) -> Optional[Path]:
     return None
 
 
-def load_checkpoint(model, path: Path, device: str = "cpu"):
-    """Load either a raw ``state_dict`` (.pt) or a wrapped dict (.pth)."""
+def load_checkpoint(model, path: Path, device: str = "cpu", mmap: bool = False):
+    """Load a raw or wrapped state dict, optionally memory-mapping large checkpoints."""
     _require_torch()
     try:
-        payload = torch.load(path, map_location=device, weights_only=True)
+        payload = torch.load(path, map_location=device, weights_only=True, mmap=mmap)
     except TypeError:
-        payload = torch.load(path, map_location=device)
+        try:
+            payload = torch.load(path, map_location=device, weights_only=True)
+        except TypeError:
+            payload = torch.load(path, map_location=device)
     state_dict = payload["model_state_dict"] if isinstance(payload, dict) and "model_state_dict" in payload else payload
     model.load_state_dict(state_dict)
     return model.eval()

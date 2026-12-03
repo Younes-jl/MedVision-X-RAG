@@ -1,6 +1,7 @@
 package com.medvision.analysis.dto;
 
 import java.time.Instant;
+import java.util.List;
 
 public record ResultResponse(
         Long id,
@@ -21,7 +22,8 @@ public record ResultResponse(
         Instant validatedAt,
         Instant publishedAt,
         long processingTimeMs,
-        Instant createdAt
+        Instant createdAt,
+        List<ModelEvaluationResponse> modelEvaluations
 ) {
     public ResultResponse(Long id,
                           Long examId,
@@ -39,6 +41,31 @@ public record ResultResponse(
                           Instant createdAt) {
         this(id, examId, patientId, modelName, modelVersion, prediction, confidence, status,
                 heatmapBase64, heatmapRegion, explanation, verificationStatus,
-                "DRAFT", null, null, null, null, processingTimeMs, createdAt);
+                "DRAFT", null, null, null, null, processingTimeMs, createdAt, List.of());
+    }
+
+    public ResultResponse withoutModelEvaluations() {
+        return new ResultResponse(
+                id,
+                examId,
+                patientId,
+                modelName,
+                modelVersion,
+                prediction,
+                confidence,
+                status,
+                heatmapBase64,
+                heatmapRegion,
+                explanation,
+                verificationStatus,
+                validationStatus,
+                doctorComment,
+                validatedBy,
+                validatedAt,
+                publishedAt,
+                processingTimeMs,
+                createdAt,
+                List.of()
+        );
     }
 }

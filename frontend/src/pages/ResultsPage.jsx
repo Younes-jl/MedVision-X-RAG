@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, FileBarChart2, Search } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '../api/client';
+import { getPredictionLabel } from '../utils/clinicalLabels';
 
 export function ResultsPage() {
   const [results, setResults] = useState([]);
@@ -25,8 +26,7 @@ export function ResultsPage() {
       !q ||
       String(r.id).includes(q) ||
       String(r.patientId).includes(q) ||
-      String(r.examId).includes(q) ||
-      (r.modelName || '').toLowerCase().includes(q);
+      String(r.examId).includes(q);
     return matchesClass && matchesSearch;
   });
 
@@ -35,18 +35,18 @@ export function ResultsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            Historique des analyses IA
+            Historique des examens
           </h1>
           <p className="text-sm text-slate-500">
-            Journal complet des inférences CNN, ResNet-18 et Vision Transformer
+            Retrouvez les résultats et les comptes-rendus des examens.
           </p>
         </div>
 
         <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200 shadow-sm">
           {[
             { key: 'ALL', label: 'Tous' },
-            { key: 'PNEUMONIA', label: 'Pneumonie' },
-            { key: 'NORMAL', label: 'Normal' },
+            { key: 'PNEUMONIA', label: 'Suspicion de pneumonie' },
+            { key: 'NORMAL', label: 'Aucun signe évocateur de pneumonie' },
           ].map(({ key, label }) => (
             <button
               key={key}
@@ -72,7 +72,7 @@ export function ResultsPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filtrer par ID résultat, patient, examen ou modèle (resnet18, vit_tiny)..."
+            placeholder="Rechercher par numéro de patient ou d’examen..."
             className="input-field pl-10"
           />
         </div>
@@ -109,16 +109,12 @@ export function ResultsPage() {
                 <tr>
                   <th className="px-6 py-3.5">ID</th>
                   <th className="px-6 py-3.5">Patient / Examen</th>
-                  <th className="px-6 py-3.5">Prédiction</th>
-                  <th className="px-6 py-3.5">Confiance</th>
-                  <th className="px-6 py-3.5">Architecture</th>
-                  <th className="px-6 py-3.5">Latence</th>
+                  <th className="px-6 py-3.5">Résultat</th>
                   <th className="px-6 py-3.5 text-right">Rapport</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((r) => {
-                  const pct = (r.confidence * 100).toFixed(2);
                   const isPneu = r.prediction === 'PNEUMONIA';
                   return (
                     <tr key={r.id} className="table-row">
@@ -135,27 +131,8 @@ export function ResultsPage() {
                       <td className="px-6 py-4">
                         <span className={`badge ${isPneu ? 'badge-pneumonia' : 'badge-normal'}`}>
                           <span className={`h-1.5 w-1.5 rounded-full ${isPneu ? 'bg-rose-500' : 'bg-emerald-500'}`} />
-                          {r.prediction}
+                          {getPredictionLabel(r.prediction)}
                         </span>
-                      </td>
-                      <td className="px-6 py-4 min-w-[160px]">
-                        <div className="flex items-center gap-2.5">
-                          <div className="h-2 flex-1 rounded-full bg-slate-100 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${isPneu ? 'bg-rose-500' : 'bg-medical-500'}`}
-                              style={{ width: `${Math.min(100, Number(pct))}%` }}
-                            />
-                          </div>
-                          <span className="font-semibold text-xs text-slate-700 w-14 text-right">{pct} %</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700">
-                          {r.modelName} ({r.modelVersion})
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 font-mono text-xs text-slate-500">
-                        {r.processingTimeMs} ms
                       </td>
                       <td className="px-6 py-4 text-right">
                         <Link

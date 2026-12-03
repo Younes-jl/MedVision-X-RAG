@@ -13,6 +13,7 @@ import {
 import { apiClient, getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { getPredictionLabel } from '../utils/clinicalLabels';
 
 export function PatientPortalPage() {
   const { user } = useAuth();
@@ -207,10 +208,10 @@ export function PatientPortalPage() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  Mes Comptes-Rendus Radiologiques Validés ({results.length})
+                  Mes comptes-rendus médicaux ({results.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Seuls les rapports validés et publiés par votre médecin apparaissent ici.
+                  Les résultats sont une aide à la lecture et doivent être interprétés par votre médecin.
                 </p>
               </div>
             </div>
@@ -233,7 +234,7 @@ export function PatientPortalPage() {
                           <span className="font-extrabold text-slate-900">Compte-Rendu #{r.id}</span>
                           <span className={`badge ${isPneu ? 'badge-pneumonia' : 'badge-normal'}`}>
                             {isPneu ? <AlertTriangle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                            {r.prediction} · {(r.confidence * 100).toFixed(1)}%
+                            {getPredictionLabel(r.prediction)}
                           </span>
                           <span className="badge badge-medical">Publié par {r.validatedBy || 'Médecin'}</span>
                         </div>
@@ -243,7 +244,7 @@ export function PatientPortalPage() {
                             to={`/results/${r.id}`}
                             className="btn-secondary py-1.5 px-3 text-xs"
                           >
-                            Voir clichés & XAI
+                            Voir le compte-rendu
                           </Link>
                           <button
                             type="button"
@@ -252,7 +253,7 @@ export function PatientPortalPage() {
                             className="btn-primary py-1.5 px-3 text-xs"
                           >
                             <Download className="h-3.5 w-3.5" />
-                            {downloadingId === r.id ? 'Génération...' : 'PDF Officiel'}
+                            {downloadingId === r.id ? 'Préparation...' : 'Télécharger le compte-rendu'}
                           </button>
                         </div>
                       </div>

@@ -1,12 +1,17 @@
-"""Vision Transformer (ViT-tiny) model builder."""
 
-import timm
+import torch.nn as nn
+from torchvision.models import vit_b_16
 
 
-def build_vit_tiny(num_classes: int = 2, pretrained: bool = True):
-    """Build a pretrained ViT-tiny patch16 224 classifier."""
-    return timm.create_model(
-        "vit_tiny_patch16_224",
-        pretrained=pretrained,
-        num_classes=num_classes,
+def create_vit_model(num_classes=2):
+
+    model = vit_b_16(weights=None)
+
+    in_features = model.heads.head.in_features
+
+    model.heads.head = nn.Linear(
+        in_features,
+        num_classes
     )
+
+    return model

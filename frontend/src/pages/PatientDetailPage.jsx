@@ -17,8 +17,18 @@ import {
 import { apiClient, getApiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import {
+  getExamStatusLabel,
+  getModalityLabel,
+  getPredictionLabel,
+  getReportStatusLabel,
+} from '../utils/clinicalLabels';
 
-const MODALITIES = ['CHEST_XRAY', 'THORAX_PA', 'THORAX_LATERAL'];
+const MODALITIES = [
+  { value: 'CHEST_XRAY', label: 'Radiographie thoracique' },
+  { value: 'THORAX_PA', label: 'Radiographie thoracique de face' },
+  { value: 'THORAX_LATERAL', label: 'Radiographie thoracique de profil' },
+];
 
 export function PatientDetailPage() {
   const { id } = useParams();
@@ -184,7 +194,7 @@ export function PatientDetailPage() {
       });
       showToast({
         title: 'Accès Espace Patient créé',
-        message: `Le compte @${accountForm.username} (PATIENT) est prêt.`,
+        message: 'Le compte patient est prêt.',
         variant: 'success',
       });
       setShowAccountModal(false);
@@ -269,7 +279,7 @@ export function PatientDetailPage() {
           </div>
           <div className="rounded-2xl bg-brand-50/70 px-4 py-2 border border-brand-200/60 text-center">
             <div className="text-lg font-extrabold text-brand-700">{results.length}</div>
-            <div className="text-[11px] font-semibold uppercase text-brand-600">Analyses IA</div>
+            <div className="text-[11px] font-semibold uppercase text-brand-600">Comptes-rendus</div>
           </div>
         </div>
       </div>
@@ -299,28 +309,17 @@ export function PatientDetailPage() {
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Modalité
                 </label>
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {MODALITIES.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setModality(m)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                        modality === m
-                          ? 'bg-brand-600 text-white border-brand-600'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="text"
+                <select
                   value={modality}
                   onChange={(e) => setModality(e.target.value)}
-                  className="input-field font-mono text-xs"
-                />
+                  className="input-field"
+                >
+                  {MODALITIES.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -346,7 +345,7 @@ export function PatientDetailPage() {
                   ? 'Patient archivé (lecture seule)'
                   : creating
                   ? 'Création...'
-                  : 'Créer & importer la radio'}
+                  : 'Créer l’examen'}
               </button>
             </form>
           </div>
@@ -439,10 +438,10 @@ export function PatientDetailPage() {
                       <div className="flex items-center gap-2.5">
                         <span className="font-bold text-slate-900">Examen #{ex.id}</span>
                         <span className="rounded-md bg-white px-2 py-0.5 font-mono text-xs font-semibold text-brand-700 border border-brand-200/60">
-                          {ex.modality}
+                          {getModalityLabel(ex.modality)}
                         </span>
                         <span className="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                          {ex.status}
+                          {getExamStatusLabel(ex.status)}
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 mt-1">
@@ -465,13 +464,13 @@ export function PatientDetailPage() {
             <div className="flex items-center gap-2.5 mb-4">
               <Activity className="h-5 w-5 text-medical-600" />
               <h2 className="text-base font-bold text-slate-900">
-                Historique des analyses IA ({results.length})
+                Historique des examens ({results.length})
               </h2>
             </div>
 
             {results.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-400">
-                Aucune inférence IA effectuée pour ce patient.
+                Aucun examen analysé pour ce patient.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -484,21 +483,18 @@ export function PatientDetailPage() {
                     >
                       <div className="flex flex-wrap items-center gap-3">
                         <span className={`badge ${isPneu ? 'badge-pneumonia' : 'badge-normal'}`}>
-                          {r.prediction}
-                        </span>
-                        <span className="font-bold text-slate-800">
-                          {(r.confidence * 100).toFixed(1)} %
+                          {getPredictionLabel(r.prediction)}
                         </span>
                         <span className="badge badge-archived">
-                          {r.validationStatus || 'DRAFT'}
+                          {getReportStatusLabel(r.validationStatus)}
                         </span>
-                        <span className="text-xs text-slate-400">Exam #{r.examId}</span>
+                        <span className="text-xs text-slate-400">Examen #{r.examId}</span>
                       </div>
                       <Link
                         to={`/results/${r.id}`}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"
                       >
-                        Valider / Rapport <ArrowRight className="h-3.5 w-3.5" />
+                        Consulter le compte-rendu <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
                   );
@@ -568,7 +564,7 @@ export function PatientDetailPage() {
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Créer Accès Espace Patient</h2>
                 <p className="text-xs text-slate-500">
-                  Lié au dossier {patient.patientCode} (Rôle PATIENT)
+                  Lié au dossier {patient.patientCode} (Patient)
                 </p>
               </div>
               <button
@@ -616,7 +612,7 @@ export function PatientDetailPage() {
                   value={accountForm.email}
                   onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })}
                   className="input-field"
-                  placeholder="patient@medvision.local"
+                  placeholder="patient@exemple.fr"
                 />
               </div>
               <div>

@@ -169,6 +169,7 @@ public class AnalysisService {
                     .stream()
                     .filter(r -> "PUBLISHED".equalsIgnoreCase(r.getValidationStatus()))
                     .map(mapper::toResponse)
+                    .map(ResultResponse::withoutModelEvaluations)
                     .toList();
         }
         return resultRepository.findByPatientIdOrderByCreatedAtDescIdDesc(patientId)
@@ -184,6 +185,7 @@ public class AnalysisService {
             if (!"PUBLISHED".equalsIgnoreCase(result.validationStatus())) {
                 throw new ForbiddenException("Ce rapport n'a pas encore été publié par votre médecin.");
             }
+            result = result.withoutModelEvaluations();
         }
 
         List<String> warnings = new ArrayList<>();

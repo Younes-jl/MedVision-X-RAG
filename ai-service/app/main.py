@@ -10,6 +10,7 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+import numpy as np
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
 
@@ -17,17 +18,25 @@ from app.gradcam_utils import generate_gradcam
 from app.models_def import (
     TORCH_AVAILABLE,
     build_model,
+    build_vit_comparison_model,
     load_checkpoint,
     resolve_model_path,
 )
 
 MODEL_NAME = os.getenv("MODEL_NAME", "resnet18")
 MODEL_DIR = os.getenv("MODEL_DIR", "models")
+CNN_MODEL_PATH = os.getenv("CNN_MODEL_PATH", "")
+VIT_MODEL_PATH = os.getenv("VIT_MODEL_PATH", os.path.join(MODEL_DIR, "vit_best_model.pth"))
+XGBOOST_MODEL_PATH = os.getenv("XGBOOST_MODEL_PATH", "")
+XGBOOST_THRESHOLD = float(os.getenv("XGBOOST_THRESHOLD", "0.79"))
 ENABLE_GRADCAM = os.getenv("ENABLE_GRADCAM", "true").lower() == "true"
 CLASSES = ["NORMAL", "PNEUMONIA"]
 
 state = {
     "model": None,
+    "comparison_cnn": None,
+    "comparison_vit": None,
+    "xgboost_model": None,
     "info": {},
     "count": 0,
     "ms": 0.0,
@@ -72,9 +81,37 @@ def load_active_model():
     state["model"] = load_checkpoint(model, ckpt_path, device="cpu")
 
 
+def load_comparison_models():
+    state["comparison_cnn"] = None
+    state["comparison_vit"] = None
+    state["xgboost_model"] = None
+
+    if MODEL_NAME in ("cnn", "legacy_cnn") and state["model"] is not None:
+        state["comparison_cnn"] = state["model"]
+    elif TORCH_AVAILABLE:
+        cnn_path = CNN_MODEL_PATH or resolve_model_path(MODEL_DIR, "legacy_cnn")
+        if cnn_path and os.path.isfile(cnn_path):
+            cnn_model = build_model("legacy_cnn")
+            state["comparison_cnn"] = load_checkpoint(cnn_model, cnn_path, device="cpu")
+
+    if TORCH_AVAILABLE and os.path.isfile(VIT_MODEL_PATH):
+        vit_model = build_vit_comparison_model()
+        state["comparison_vit"] = load_checkpoint(
+            vit_model, VIT_MODEL_PATH, device="cpu", mmap=True
+        )
+
+    if XGBOOST_MODEL_PATH and os.path.isfile(XGBOOST_MODEL_PATH):
+        import xgboost
+
+        xgboost_model = xgboost.XGBClassifier()
+        xgboost_model.load_model(XGBOOST_MODEL_PATH)
+        state["xgboost_model"] = xgboost_model
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     load_active_model()
+    load_comparison_models()
     registered = False
     eureka_module = None
     eureka_url = os.getenv("EUREKA_URL")
@@ -117,6 +154,110 @@ class VerifyIn(BaseModel):
     confidence: float
 
 
+def _predict_torch_model(model, tensor):
+    import torch
+
+    with torch.no_grad():
+        logits = model(tensor)
+        if logits.shape[1] == 1:
+            pneumonia_probability = float(torch.sigmoid(logits)[0, 0].item())
+            class_index = 1 if pneumonia_probability >= 0.5 else 0
+            confidence = pneumonia_probability if class_index == 1 else 1.0 - pneumonia_probability
+        else:
+            probabilities = torch.softmax(logits, dim=1)[0]
+            class_index = int(probabilities.argmax().item())
+            pneumonia_probability = float(probabilities[1].item())
+            confidence = float(probabilities[class_index].item())
+
+    return {
+        "prediction": CLASSES[class_index],
+        "confidence": round(confidence, 4),
+        "class_index": class_index,
+        "pneumonia_probability": pneumonia_probability,
+    }
+
+
+def _build_model_evaluations(img, tensor, primary_result):
+    evaluations = []
+
+    cnn_model = state["comparison_cnn"]
+    if cnn_model is None:
+        evaluations.append({
+            "modelName": "CNN",
+            "prediction": None,
+            "confidence": None,
+            "status": "UNAVAILABLE",
+            "message": "Poids CNN entraînés indisponibles.",
+        })
+    else:
+        cnn_result = (
+            primary_result
+            if cnn_model is state["model"] and MODEL_NAME in ("cnn", "legacy_cnn")
+            else _predict_torch_model(cnn_model, tensor)
+        )
+        evaluations.append({
+            "modelName": "CNN",
+            "prediction": cnn_result["prediction"],
+            "confidence": cnn_result["confidence"],
+            "status": "COMPLETED",
+            "message": None,
+        })
+
+    vit_model = state["comparison_vit"]
+    if vit_model is None:
+        evaluations.append({
+            "modelName": "ViT",
+            "prediction": None,
+            "confidence": None,
+            "status": "UNAVAILABLE",
+            "message": "Poids ViT entraînés indisponibles.",
+        })
+    else:
+        vit_result = _predict_torch_model(vit_model, tensor)
+        evaluations.append({
+            "modelName": "ViT",
+            "prediction": vit_result["prediction"],
+            "confidence": vit_result["confidence"],
+            "status": "COMPLETED",
+            "message": None,
+        })
+
+    xgboost_model = state["xgboost_model"]
+    if xgboost_model is None:
+        evaluations.append({
+            "modelName": "XGBoost",
+            "prediction": None,
+            "confidence": None,
+            "status": "UNAVAILABLE",
+            "message": "Modèle XGBoost non configuré.",
+        })
+    else:
+        from skimage.feature import hog
+
+        grayscale = img.convert("L").resize((96, 96))
+        pixels = np.asarray(grayscale, dtype=np.float32) / 255.0
+        features = hog(
+            pixels,
+            orientations=9,
+            pixels_per_cell=(8, 8),
+            cells_per_block=(2, 2),
+            block_norm="L2-Hys",
+            feature_vector=True,
+        ).reshape(1, -1).astype(np.float32)
+        pneumonia_probability = float(xgboost_model.predict_proba(features)[0][1])
+        prediction = "PNEUMONIA" if pneumonia_probability >= XGBOOST_THRESHOLD else "NORMAL"
+        confidence = pneumonia_probability if prediction == "PNEUMONIA" else 1.0 - pneumonia_probability
+        evaluations.append({
+            "modelName": "XGBoost",
+            "prediction": prediction,
+            "confidence": round(confidence, 4),
+            "status": "COMPLETED",
+            "message": None,
+        })
+
+    return evaluations
+
+
 def decode_base64_image(raw_b64: str) -> Image.Image:
     """Decode a base64 string (with optional data-URI prefix) into an RGB PIL image."""
     payload = raw_b64.split(",", 1)[1] if raw_b64.startswith("data:") and "," in raw_b64 else raw_b64
@@ -151,34 +292,27 @@ def predict_pil(img: Image.Image) -> dict:
     t0 = time.time()
     tensor = _tf(img).unsqueeze(0)
 
-    with torch.no_grad():
-        logits = state["model"](tensor)
-        if logits.shape[1] == 1:
-            p_pneumonia = float(torch.sigmoid(logits)[0, 0].item())
-            cls_idx = 1 if p_pneumonia >= 0.5 else 0
-            confidence = p_pneumonia if cls_idx == 1 else (1.0 - p_pneumonia)
-        else:
-            probs = torch.softmax(logits, dim=1)[0]
-            cls_idx = int(probs.argmax().item())
-            confidence = float(probs[cls_idx].item())
+    primary_result = _predict_torch_model(state["model"], tensor)
 
     heatmap_b64, heatmap_region = (None, "")
     if ENABLE_GRADCAM:
         heatmap_b64, heatmap_region = generate_gradcam(
-            state["model"], MODEL_NAME, tensor, img, cls_idx
+            state["model"], MODEL_NAME, tensor, img, primary_result["class_index"]
         )
 
+    model_evaluations = _build_model_evaluations(img, tensor, primary_result)
     state["count"] += 1
     state["ms"] += (time.time() - t0) * 1000.0
 
     return {
-        "prediction": CLASSES[cls_idx],
-        "confidence": round(confidence, 4),
+        "prediction": primary_result["prediction"],
+        "confidence": primary_result["confidence"],
         "model": state["info"].get("name", MODEL_NAME),
         "modelVersion": state["info"].get("version", "inconnue"),
         "status": "COMPLETED",
         "heatmapBase64": heatmap_b64,
         "heatmapRegion": heatmap_region,
+        "modelEvaluations": model_evaluations,
     }
 
 

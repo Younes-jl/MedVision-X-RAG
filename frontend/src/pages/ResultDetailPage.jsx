@@ -3,9 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
-  Brain,
   CheckCircle2,
-  Clock,
   Download,
   Eye,
   FileCheck2,
@@ -13,7 +11,6 @@ import {
   Layers,
   Maximize2,
   Send,
-  ShieldCheck,
   Sliders,
   Stethoscope,
   User,
@@ -23,24 +20,11 @@ import { apiClient, getApiErrorMessage } from '../api/client';
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-
-function renderHighlightedExplanation(text) {
-  if (!text) return null;
-  const parts = text.split(/(\[D\d{2}\])/g);
-  return parts.map((part, idx) => {
-    if (/^\[D\d{2}\]$/.test(part)) {
-      return (
-        <span
-          key={idx}
-          className="inline-flex items-center rounded-md bg-brand-50 px-1.5 py-0.5 mx-0.5 font-mono text-xs font-bold text-brand-700 ring-1 ring-inset ring-brand-200"
-        >
-          {part}
-        </span>
-      );
-    }
-    return <span key={idx}>{part}</span>;
-  });
-}
+import {
+  getModalityLabel,
+  getPredictionLabel,
+  getReportStatusLabel,
+} from '../utils/clinicalLabels';
 
 export function ResultDetailPage() {
   const { id } = useParams();
@@ -83,11 +67,11 @@ export function ResultDetailPage() {
       });
       setDetails((prev) => (prev ? { ...prev, result: data } : prev));
       showToast({
-        title: targetStatus === 'PUBLISHED' ? 'Rapport publié au patient' : 'Analyse validée',
+        title: targetStatus === 'PUBLISHED' ? 'Compte-rendu partagé' : 'Compte-rendu validé',
         message:
           targetStatus === 'PUBLISHED'
-            ? 'Le compte-rendu est visible dans l’Espace Patient et une notification email a été déclenchée.'
-            : 'Le statut clinique est passé à VALIDATED.',
+            ? 'Le compte-rendu est maintenant disponible dans l’espace patient.'
+            : 'Le compte-rendu a été enregistré.',
         variant: 'success',
       });
     } catch (err) {
@@ -118,7 +102,7 @@ export function ResultDetailPage() {
       URL.revokeObjectURL(url);
       showToast({
         title: 'Rapport PDF téléchargé',
-        message: `Fichier medvision-rapport-${id}.pdf généré par OpenPDF.`,
+        message: 'Le compte-rendu a été téléchargé.',
         variant: 'success',
       });
     } catch (err) {
@@ -154,16 +138,18 @@ export function ResultDetailPage() {
     );
   }
 
-  const { result, exam, patient, warnings = [], partial } = details;
+  const { result, exam, patient } = details;
   const heatmapSrc = result.heatmapBase64
     ? result.heatmapBase64.startsWith('data:')
       ? result.heatmapBase64
       : `data:image/png;base64,${result.heatmapBase64}`
     : null;
   const isPneumonia = result.prediction === 'PNEUMONIA';
-  const confPct = (result.confidence * 100).toFixed(2);
   const originalUrl = exam?.latestImageId ? `/api/exams/images/${exam.latestImageId}/content` : null;
   const valStatus = result.validationStatus || 'DRAFT';
+  const statusLabel = getReportStatusLabel(valStatus);
+  const resultLabel = getPredictionLabel(result.prediction);
+  const modelEvaluations = Array.isArray(result.modelEvaluations) ? result.modelEvaluations : [];
 
   return (
     <div className="space-y-6">
@@ -182,15 +168,12 @@ export function ResultDetailPage() {
               className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {isPatient ? 'Retour à mon Espace Patient' : 'Retour aux analyses IA'}
+              {isPatient ? 'Retour à mon espace santé' : 'Retour à l’historique'}
             </Link>
             <div className="mt-1.5 flex flex-wrap items-center gap-3">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                Rapport XAI #{result.id}
+                Compte-rendu #{result.id}
               </h1>
-              <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-700">
-                {result.modelName} ({result.modelVersion})
-              </span>
               <span
                 className={`badge ${
                   valStatus === 'PUBLISHED'
@@ -200,10 +183,7 @@ export function ResultDetailPage() {
                     : 'badge-archived'
                 }`}
               >
-                {valStatus}
-              </span>
-              <span className="inline-flex items-center gap-1 text-xs text-slate-500 font-mono">
-                <Clock className="h-3.5 w-3.5" /> {result.processingTimeMs} ms
+                {statusLabel}
               </span>
             </div>
           </div>
@@ -233,10 +213,10 @@ export function ResultDetailPage() {
               )}
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider opacity-75">
-                  Prédiction Modèle
+                  Résultat de l’analyse
                 </div>
                 <div className="text-lg font-extrabold tracking-tight">
-                  {result.prediction} · {confPct} %
+                  {resultLabel}
                 </div>
               </div>
             </div>
@@ -244,23 +224,8 @@ export function ResultDetailPage() {
         </div>
       </div>
 
-      {/* Resilience4j Partial / Fallback Alert */}
-      {(warnings.length > 0 || partial) && (
-        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
-          <div className="flex items-center gap-2 font-bold mb-1">
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
-            Mode dégradé résilient (Resilience4j CircuitBreaker)
-          </div>
-          <ul className="list-disc pl-6 space-y-0.5 text-xs text-amber-800">
-            {warnings.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
       {/* Metadata Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-card">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
             <User className="h-3.5 w-3.5 text-brand-500" /> Patient
@@ -285,7 +250,7 @@ export function ResultDetailPage() {
             </div>
           ) : (
             <div className="mt-2.5 text-sm text-slate-400">
-              Patient #{result.patientId} (service temporairement indisponible)
+              Informations du patient indisponibles.
             </div>
           )}
         </div>
@@ -299,48 +264,110 @@ export function ResultDetailPage() {
               <div className="font-bold text-slate-900">
                 {isStaff ? (
                   <Link to={`/exams/${exam.id}`} className="text-brand-600 hover:underline">
-                    Examen #{exam.id} · {exam.modality}
+                    Examen #{exam.id} · {getModalityLabel(exam.modality)}
                   </Link>
                 ) : (
                   <span>
-                    Examen #{exam.id} · {exam.modality}
+                    Examen #{exam.id} · {getModalityLabel(exam.modality)}
                   </span>
                 )}
               </div>
-              <div className="text-xs text-slate-600">Statut : {exam.status}</div>
               <div className="text-xs text-slate-500 truncate">
                 {exam.clinicalNotes || 'Sans notes cliniques'}
               </div>
             </div>
           ) : (
             <div className="mt-2.5 text-sm text-slate-400">
-              Examen #{result.examId} (service temporairement indisponible)
+              Informations de l’examen indisponibles.
             </div>
           )}
         </div>
 
-        <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-card">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Explicabilité & NLI
-          </div>
-          <div className="mt-2.5 space-y-1.5 text-sm">
-            <div className="text-xs text-slate-700">
-              Zone focale XAI :{' '}
-              <span className="font-bold text-slate-900">
-                {result.heatmapRegion || 'Non disponible'}
-              </span>
-            </div>
-            <div className="text-xs text-slate-700 flex items-center gap-2">
-              <span>Vérification NLI :</span>
-              <span className="badge badge-medical">
-                {result.verificationStatus || 'VERIFIED / OPTIONNEL'}
-              </span>
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* Interactive XAI Viewer */}
+      {isStaff && (
+        <section className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+              <Layers className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Comparaison des modèles</h2>
+              <p className="text-xs text-slate-500">
+                Résultats des modèles disponibles pour cette radiographie.
+              </p>
+            </div>
+          </div>
+
+          {modelEvaluations.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {modelEvaluations.map((evaluation) => {
+                const isAvailable = evaluation.status === 'COMPLETED';
+                return (
+                  <div
+                    key={evaluation.modelName}
+                    className={`rounded-xl border p-4 ${
+                      isAvailable
+                        ? 'border-slate-200 bg-slate-50/70'
+                        : 'border-amber-200 bg-amber-50/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-slate-900">{evaluation.modelName}</h3>
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                          isAvailable
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {isAvailable ? 'Évalué' : 'Indisponible'}
+                      </span>
+                    </div>
+                    {isAvailable ? (
+                      <>
+                        <p className="mt-3 text-sm font-semibold text-slate-800">
+                          {getPredictionLabel(evaluation.prediction)}
+                        </p>
+                        {Number.isFinite(evaluation.confidence) && (
+                          <p className="mt-1 text-xs text-slate-600">
+                            Confiance : <strong>{(evaluation.confidence * 100).toFixed(1)} %</strong>
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="mt-3 text-xs leading-5 text-amber-900">
+                        {evaluation.message || 'Aucun résultat disponible pour ce modèle.'}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-sm font-semibold text-slate-800">
+                {result.modelName || 'Modèle utilisé'} · {resultLabel}
+              </p>
+              {Number.isFinite(result.confidence) && (
+                <p className="mt-1 text-xs text-slate-600">
+                  Confiance : <strong>{(result.confidence * 100).toFixed(1)} %</strong>
+                </p>
+              )}
+              <p className="mt-2 text-xs text-slate-500">
+                Le comparatif multi-modèles n’était pas enregistré pour cette analyse.
+              </p>
+            </div>
+          )}
+
+          <p className="text-xs leading-5 text-slate-500">
+            Le score de confiance concerne cette image; ce n’est pas la précision statistique du modèle sur un jeu de test.
+            Les résultats restent à valider par un professionnel de santé.
+          </p>
+        </section>
+      )}
+
+      {/* Exam images */}
       <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-2.5">
@@ -349,16 +376,18 @@ export function ResultDetailPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Inspection Radiologique & Carte de Saillance XAI
+                Images de l’examen
               </h2>
               <p className="text-xs text-slate-500">
-                Comparez le cliché brut et les régions activées par Grad-CAM / Attention Rollout
+                {isStaff
+                  ? 'L’aide visuelle complète la lecture et ne remplace pas l’avis médical.'
+                  : 'Radiographie associée à votre examen.'}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {heatmapSrc && (
+            {isStaff && heatmapSrc && (
               <div className="inline-flex rounded-xl bg-slate-100 p-1">
                 <button
                   type="button"
@@ -369,7 +398,7 @@ export function ResultDetailPage() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Layers className="h-3.5 w-3.5" /> Côte à côte
+                  <Layers className="h-3.5 w-3.5" /> Comparer
                 </button>
                 <button
                   type="button"
@@ -385,92 +414,102 @@ export function ResultDetailPage() {
               </div>
             )}
 
-            {heatmapSrc && (
+            {isStaff && heatmapSrc && (
               <button
                 type="button"
                 onClick={() => setZoomOpen(true)}
                 className="btn-secondary py-1.5 px-3 text-xs"
               >
-                <Maximize2 className="h-3.5 w-3.5" /> Zoom HD
+                <Maximize2 className="h-3.5 w-3.5" /> Agrandir
               </button>
             )}
           </div>
         </div>
 
-        {viewMode === 'overlay' && heatmapSrc ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slate-50 px-4 py-3 border border-slate-200/70">
-              <span className="text-xs font-semibold text-slate-700">
-                Opacité de la carte thermique XAI : <strong className="text-brand-600">{heatmapOpacity}%</strong>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={heatmapOpacity}
-                onChange={(e) => setHeatmapOpacity(Number(e.target.value))}
-                className="w-48 sm:w-64 accent-brand-600 cursor-pointer"
-              />
-            </div>
-
-            <div className="relative mx-auto max-w-xl rounded-2xl overflow-hidden xray-viewport p-4 border border-slate-800">
-              {originalUrl && (
-                <AuthenticatedImage
-                  src={originalUrl}
-                  alt="Radiographie originale"
-                  className="w-full max-h-[420px] rounded-xl object-contain"
+        {isStaff ? (
+          viewMode === 'overlay' && heatmapSrc ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-slate-50 px-4 py-3 border border-slate-200/70">
+                <span className="text-xs font-semibold text-slate-700">
+                  Intensité de l’aide visuelle : <strong className="text-brand-600">{heatmapOpacity}%</strong>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={heatmapOpacity}
+                  onChange={(e) => setHeatmapOpacity(Number(e.target.value))}
+                  className="w-48 sm:w-64 accent-brand-600 cursor-pointer"
                 />
-              )}
-              <img
-                src={heatmapSrc}
-                alt="Superposition Grad-CAM"
-                style={{ opacity: heatmapOpacity / 100 }}
-                className="pointer-events-none absolute inset-4 w-[calc(100%-2rem)] h-[calc(100%-2rem)] rounded-xl object-contain transition-opacity duration-150"
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
-                <span>Radiographie thoracique originale</span>
-                <span className="font-mono text-slate-400">Entrée réseau</span>
               </div>
-              <div className="rounded-2xl overflow-hidden xray-viewport p-3 border border-slate-800">
-                {originalUrl ? (
+
+              <div className="relative mx-auto max-w-xl rounded-2xl overflow-hidden xray-viewport p-4 border border-slate-800">
+                {originalUrl && (
                   <AuthenticatedImage
                     src={originalUrl}
                     alt="Radiographie originale"
-                    className="w-full h-80 rounded-xl object-contain"
+                    className="w-full max-h-[420px] rounded-xl object-contain"
                   />
-                ) : (
-                  <div className="h-80 flex items-center justify-center text-sm text-slate-400">
-                    Image originale non disponible
-                  </div>
                 )}
+                <img
+                  src={heatmapSrc}
+                  alt="Aide visuelle superposée à la radiographie"
+                  style={{ opacity: heatmapOpacity / 100 }}
+                  className="pointer-events-none absolute inset-4 w-[calc(100%-2rem)] h-[calc(100%-2rem)] rounded-xl object-contain transition-opacity duration-150"
+                />
               </div>
             </div>
-
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
-                <span>Carte d'attention XAI</span>
-                <span className="font-mono text-medical-700 bg-medical-50 px-2 py-0.5 rounded">
-                  {result.heatmapRegion || 'Activation globale'}
-                </span>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold text-slate-600">Radiographie thoracique</div>
+                <div className="rounded-2xl overflow-hidden xray-viewport p-3 border border-slate-800">
+                  {originalUrl ? (
+                    <AuthenticatedImage
+                      src={originalUrl}
+                      alt="Radiographie originale"
+                      className="w-full h-80 rounded-xl object-contain"
+                    />
+                  ) : (
+                    <div className="h-80 flex items-center justify-center text-sm text-slate-400">
+                      Image originale non disponible
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="rounded-2xl overflow-hidden xray-viewport p-3 border border-slate-800">
-                {heatmapSrc ? (
-                  <img
-                    src={heatmapSrc}
-                    alt="Heatmap Grad-CAM"
-                    className="w-full h-80 rounded-xl object-contain"
-                  />
-                ) : (
-                  <div className="h-80 flex items-center justify-center text-sm text-slate-400">
-                    Aucune carte XAI générée pour cette inférence
-                  </div>
-                )}
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold text-slate-600">Aide visuelle de lecture</div>
+                <div className="rounded-2xl overflow-hidden xray-viewport p-3 border border-slate-800">
+                  {heatmapSrc ? (
+                    <img
+                      src={heatmapSrc}
+                      alt="Aide visuelle de lecture"
+                      className="w-full h-80 rounded-xl object-contain"
+                    />
+                  ) : (
+                    <div className="h-80 flex items-center justify-center text-sm text-slate-400">
+                      Aucune aide visuelle disponible pour cet examen
+                    </div>
+                  )}
+                </div>
               </div>
+            </div>
+          )
+        ) : (
+          <div className="space-y-2.5">
+            <div className="text-xs font-semibold text-slate-600">Radiographie thoracique</div>
+            <div className="rounded-2xl overflow-hidden xray-viewport p-3 border border-slate-800">
+              {originalUrl ? (
+                <AuthenticatedImage
+                  src={originalUrl}
+                  alt="Radiographie associée à votre examen"
+                  className="w-full h-80 rounded-xl object-contain"
+                />
+              ) : (
+                <div className="h-80 flex items-center justify-center text-sm text-slate-400">
+                  Image originale non disponible
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -485,10 +524,12 @@ export function ResultDetailPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Validation Médicale & Publication Patient
+                {isStaff ? 'Compte-rendu médical' : 'Avis de votre médecin'}
               </h2>
               <p className="text-xs text-slate-500">
-                Workflow clinique : DRAFT ➔ VALIDATED ➔ PUBLISHED (avec alerte email patient)
+                {isStaff
+                  ? 'Faites valider le compte-rendu avant de le partager avec le patient.'
+                  : 'Ce compte-rendu a été partagé par votre médecin.'}
               </p>
             </div>
           </div>
@@ -517,13 +558,13 @@ export function ResultDetailPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Email destinataire (notification publication)
+                  Adresse e-mail du patient
                 </label>
                 <input
                   type="email"
                   value={recipientEmail}
                   onChange={(e) => setRecipientEmail(e.target.value)}
-                  placeholder="patient@medvision.local (par défaut email du dossier)"
+                  placeholder="Adresse e-mail"
                   className="input-field"
                 />
               </div>
@@ -536,7 +577,7 @@ export function ResultDetailPage() {
                   className="btn-secondary text-xs"
                 >
                   <CheckCircle2 className="h-4 w-4 text-brand-600" />
-                  Valider (Interne)
+                  Enregistrer sans publier
                 </button>
                 <button
                   type="button"
@@ -545,7 +586,7 @@ export function ResultDetailPage() {
                   className="btn-medical text-xs"
                 >
                   <Send className="h-4 w-4" />
-                  {validating ? 'Publication...' : 'Valider & Publier au Patient'}
+                  {validating ? 'Enregistrement...' : 'Valider et partager au patient'}
                 </button>
               </div>
             </div>
@@ -558,48 +599,29 @@ export function ResultDetailPage() {
         )}
       </div>
 
-      {/* RAG Clinical Explanation */}
-      <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Clinical explanation */}
+      {isStaff && (
+        <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
               <FileText className="h-5 w-5" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Synthèse Clinique & Ancrage RAG Médical
-              </h2>
-              <p className="text-xs text-slate-500">
-                Explication générée par recherche hybride BM25 + Embeddings & contrôlée par NLI
-              </p>
+            <h2 className="text-base font-bold text-slate-900">Explication complémentaire</h2>
+          </div>
+
+          {result.explanation ? (
+            <div className="rounded-2xl bg-slate-50/90 border border-slate-200/70 p-5 text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+              {result.explanation}
             </div>
-          </div>
-          <span className="badge badge-admin">
-            <Brain className="h-3.5 w-3.5" /> RAG + DeBERTa
-          </span>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-400">
+              Aucune explication complémentaire disponible pour ce résultat.
+            </div>
+          )}
         </div>
+      )}
 
-        {result.explanation ? (
-          <div className="rounded-2xl bg-slate-50/90 border border-slate-200/70 p-5 text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-            {renderHighlightedExplanation(result.explanation)}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-400">
-            Aucune synthèse RAG enregistrée sur ce résultat.
-            {isStaff && (
-              <>
-                {' '}Testez le moteur complet dans le{' '}
-                <Link to="/xai-rag" className="text-brand-600 font-semibold hover:underline">
-                  Labo XAI & RAG
-                </Link>
-                .
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Zoom HD Modal */}
+      {/* Image zoom */}
       {zoomOpen && heatmapSrc && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4 animate-fade-in"
@@ -611,9 +633,9 @@ export function ResultDetailPage() {
           >
             <div className="flex items-center justify-between text-white mb-4">
               <div>
-                <h3 className="text-base font-bold">Vue Haute Définition — Carte XAI</h3>
+                <h3 className="text-base font-bold">Aide visuelle de lecture</h3>
                 <p className="text-xs text-slate-400">
-                  Prédiction {result.prediction} ({confPct}%) · Zone : {result.heatmapRegion || 'Globale'}
+                  {resultLabel}
                 </p>
               </div>
               <button
@@ -625,7 +647,7 @@ export function ResultDetailPage() {
               </button>
             </div>
             <div className="rounded-2xl xray-viewport p-4 flex justify-center">
-              <img src={heatmapSrc} alt="Zoom XAI" className="max-h-[75vh] object-contain rounded-xl" />
+              <img src={heatmapSrc} alt="Aide visuelle de lecture" className="max-h-[75vh] object-contain rounded-xl" />
             </div>
           </div>
         </div>

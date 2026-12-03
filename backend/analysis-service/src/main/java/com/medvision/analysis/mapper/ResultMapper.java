@@ -1,6 +1,7 @@
 package com.medvision.analysis.mapper;
 
 import com.medvision.analysis.dto.ResultResponse;
+import com.medvision.analysis.dto.ModelEvaluationResponse;
 import com.medvision.analysis.entity.AIResult;
 import org.springframework.stereotype.Component;
 
@@ -27,7 +28,15 @@ public class ResultMapper {
                 result.getValidatedAt(),
                 result.getPublishedAt(),
                 result.getProcessingTimeMs(),
-                result.getCreatedAt()
+                result.getCreatedAt(),
+                result.getModelEvaluations().stream()
+                        .map(evaluation -> new ModelEvaluationResponse(
+                                evaluation.getModelName(),
+                                evaluation.getPrediction(),
+                                evaluation.getConfidence(),
+                                evaluation.getStatus(),
+                                evaluation.getMessage()))
+                        .toList()
         );
     }
 }
