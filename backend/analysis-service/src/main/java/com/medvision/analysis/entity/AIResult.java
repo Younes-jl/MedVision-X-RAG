@@ -1,6 +1,8 @@
 package com.medvision.analysis.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -8,10 +10,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "ai_results")
@@ -72,6 +77,11 @@ public class AIResult {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ai_model_id")
     private AIModel aiModel;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "ai_model_evaluations", joinColumns = @JoinColumn(name = "ai_result_id"))
+    @OrderColumn(name = "evaluation_order")
+    private List<AIModelEvaluation> modelEvaluations = new ArrayList<>();
 
     @Column(name = "processing_time_ms", nullable = false)
     private long processingTimeMs;
@@ -226,6 +236,14 @@ public class AIResult {
 
     public void setAiModel(AIModel aiModel) {
         this.aiModel = aiModel;
+    }
+
+    public List<AIModelEvaluation> getModelEvaluations() {
+        return modelEvaluations;
+    }
+
+    public void setModelEvaluations(List<AIModelEvaluation> modelEvaluations) {
+        this.modelEvaluations = modelEvaluations != null ? modelEvaluations : new ArrayList<>();
     }
 
     public long getProcessingTimeMs() {

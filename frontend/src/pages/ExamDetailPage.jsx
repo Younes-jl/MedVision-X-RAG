@@ -5,13 +5,13 @@ import {
   Brain,
   CheckCircle2,
   ImagePlus,
-  KeyRound,
   Sparkles,
   Upload,
 } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '../api/client';
 import { AuthenticatedImage } from '../components/AuthenticatedImage';
 import { useToast } from '../context/ToastContext';
+import { getModalityLabel, getPredictionLabel } from '../utils/clinicalLabels';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg']);
@@ -98,7 +98,7 @@ export function ExamDetailPage() {
       setIdempotencyKey(crypto.randomUUID());
       showToast({
         title: 'Radiographie importée',
-        message: 'Cliché prêt pour l’analyse IA Grad-CAM.',
+        message: 'La radiographie a été ajoutée à l’examen.',
         variant: 'success',
       });
       await loadExam();
@@ -118,19 +118,17 @@ export function ExamDetailPage() {
       const { data } = await apiClient.post(`/api/exams/${id}/analyze`, null, {
         headers: { 'Idempotency-Key': idempotencyKey },
       });
+      const resultLabel = getPredictionLabel(data.prediction);
       showToast({
-        title: `Analyse #${data.id} terminée`,
-        message: `Prédiction ${data.prediction} (${(data.confidence * 100).toFixed(1)}%)`,
+        title: 'Analyse terminée',
+        message: `Résultat : ${resultLabel}.`,
         variant: data.prediction === 'PNEUMONIA' ? 'warning' : 'success',
       });
       navigate(`/results/${data.id}`);
-    } catch (err) {
-      const msg = getApiErrorMessage(
-        err,
-        'L’analyse IA a échoué (vérifiez que ai-service est démarré et qu’un modèle est chargé).'
-      );
+    } catch {
+      const msg = 'Nous n’avons pas pu analyser cet examen. Réessayez plus tard ou contactez votre établissement.';
       setError(msg);
-      showToast({ title: 'Service IA indisponible', message: msg, variant: 'error' });
+      showToast({ title: 'Analyse impossible', message: msg, variant: 'error' });
     } finally {
       setAnalyzing(false);
     }
@@ -172,30 +170,22 @@ export function ExamDetailPage() {
             </Link>
             <div className="flex flex-wrap items-center gap-3 mt-1">
               <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                Examen #{exam.id} — {exam.modality}
+                Examen #{exam.id} — {getModalityLabel(exam.modality)}
               </h1>
-              <span className="badge bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200">
-                {exam.status}
-              </span>
             </div>
             <p className="text-sm text-slate-500 mt-1">
               {exam.clinicalNotes || 'Sans notes cliniques renseignées'}
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2 border border-slate-200/80 text-xs text-slate-600">
-            <KeyRound className="h-4 w-4 text-brand-500" />
-            <span>Idempotency-Key :</span>
-            <code className="font-mono font-semibold text-slate-800">{idempotencyKey.slice(0, 8)}...</code>
-          </div>
         </div>
 
         {/* Clinical Workflow Stepper */}
         <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100">
           {[
-            { num: '1', label: 'Import cliché', done: Boolean(latestImage) },
-            { num: '2', label: 'Contrôle image', done: Boolean(latestImage) },
-            { num: '3', label: 'Inférence IA & XAI', done: exam.status === 'ANALYZED' },
+            { num: '1', label: 'Ajouter la radiographie', done: Boolean(latestImage) },
+            { num: '2', label: 'Vérifier l’image', done: Boolean(latestImage) },
+            { num: '3', label: 'Consulter le résultat', done: exam.status === 'ANALYZED' },
           ].map((step) => (
             <div
               key={step.num}
@@ -233,7 +223,7 @@ export function ExamDetailPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">1. Importer une radiographie</h2>
-              <p className="text-xs text-slate-500">Formats acceptés : PNG ou JPEG (max 10 Mo)</p>
+              <p className="text-xs text-slate-500">Radiographie au format PNG ou JPEG, 10 Mo maximum.</p>
             </div>
           </div>
 
@@ -258,9 +248,6 @@ export function ExamDetailPage() {
                 <p className="text-sm font-semibold text-slate-800">
                   Glissez-déposez une radiographie ou cliquez pour parcourir
                 </p>
-                <p className="text-xs text-slate-400 mt-1">
-                  Résolution recommandée : 224×224 px ou supérieure
-                </p>
               </div>
               <input
                 type="file"
@@ -273,8 +260,8 @@ export function ExamDetailPage() {
             {previewUrl && (
               <div className="rounded-2xl border border-slate-200 overflow-hidden xray-viewport p-3 space-y-2">
                 <img src={previewUrl} alt="Aperçu radio" className="max-h-64 mx-auto rounded-xl object-contain" />
-                <div className="text-center text-xs text-slate-300 font-mono">
-                  {selectedFile?.name} · {((selectedFile?.size || 0) / 1024).toFixed(0)} Ko
+                <div className="text-center text-xs text-slate-300">
+                  {selectedFile?.name}
                 </div>
               </div>
             )}
@@ -285,12 +272,12 @@ export function ExamDetailPage() {
               className="btn-secondary w-full border-slate-300 bg-slate-900 text-white hover:bg-slate-800 hover:text-white"
             >
               <Upload className="h-4 w-4" />
-              {uploading ? 'Transfert sécurisé en cours...' : 'Enregistrer la radiographie'}
+              {uploading ? 'Enregistrement en cours...' : 'Enregistrer la radiographie'}
             </button>
           </form>
         </div>
 
-        {/* AI Inference Card */}
+        {/* Exam analysis */}
         <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -299,8 +286,8 @@ export function ExamDetailPage() {
                   <Brain className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">2. Lancer l'inférence IA</h2>
-                  <p className="text-xs text-slate-500">Prédiction, carte Grad-CAM et explication RAG</p>
+                  <h2 className="text-base font-bold text-slate-900">2. Analyser l’examen</h2>
+                  <p className="text-xs text-slate-500">Un résultat sera préparé pour validation par le médecin.</p>
                 </div>
               </div>
               {latestImage && (
@@ -317,11 +304,8 @@ export function ExamDetailPage() {
                     className="max-h-64 w-full rounded-xl object-contain"
                   />
                 </div>
-                <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-                  <span className="font-mono truncate">{latestImage.originalFilename}</span>
-                  <span className="font-mono font-semibold text-slate-700">
-                    {latestImage.width} × {latestImage.height} px
-                  </span>
+                <div className="text-xs text-slate-500 px-1 truncate">
+                  {latestImage.originalFilename}
                 </div>
               </div>
             ) : (
@@ -329,7 +313,7 @@ export function ExamDetailPage() {
                 <Sparkles className="h-8 w-8 text-slate-300 mx-auto" />
                 <div className="text-sm font-medium text-slate-500">Aucun cliché disponible</div>
                 <p className="text-xs text-slate-400">
-                  Importez d'abord une radiographie thoracique à gauche pour débloquer l'analyse IA.
+                  Ajoutez d’abord une radiographie pour pouvoir analyser l’examen.
                 </p>
               </div>
             )}
@@ -342,7 +326,7 @@ export function ExamDetailPage() {
             className="btn-primary w-full py-3"
           >
             <Sparkles className="h-4 w-4" />
-            {analyzing ? 'Analyse IA & Génération Grad-CAM...' : 'Lancer l’analyse IA (Grad-CAM + RAG)'}
+            {analyzing ? 'Analyse en cours...' : 'Analyser la radiographie'}
           </button>
         </div>
       </div>

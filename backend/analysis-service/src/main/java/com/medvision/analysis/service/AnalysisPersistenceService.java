@@ -1,8 +1,10 @@
 package com.medvision.analysis.service;
 
 import com.medvision.analysis.dto.AiPredictResponse;
+import com.medvision.analysis.dto.ModelEvaluationResponse;
 import com.medvision.analysis.dto.ResultResponse;
 import com.medvision.analysis.entity.AIModel;
+import com.medvision.analysis.entity.AIModelEvaluation;
 import com.medvision.analysis.entity.AIResult;
 import com.medvision.analysis.entity.IdempotencyRecord;
 import com.medvision.analysis.mapper.ResultMapper;
@@ -11,6 +13,8 @@ import com.medvision.analysis.repository.AIResultRepository;
 import com.medvision.analysis.repository.IdempotencyRecordRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
 
 @Service
 public class AnalysisPersistenceService {
@@ -61,6 +65,11 @@ public class AnalysisPersistenceService {
         result.setHeatmapRegion(aiResponse.heatmapRegion());
         result.setAiModel(aiModel);
         result.setProcessingTimeMs(Math.max(1L, elapsedMs));
+        if (aiResponse.modelEvaluations() != null) {
+            result.setModelEvaluations(new ArrayList<>(aiResponse.modelEvaluations().stream()
+                    .map(this::toEntity)
+                    .toList()));
+        }
 
         AIResult saved = resultRepository.save(result);
 
@@ -91,5 +100,15 @@ public class AnalysisPersistenceService {
         failed.setExplanation("Service IA indisponible : " + reason);
         failed.setProcessingTimeMs(Math.max(1L, elapsedMs));
         return mapper.toResponse(resultRepository.save(failed));
+    }
+
+    private AIModelEvaluation toEntity(ModelEvaluationResponse evaluation) {
+        return new AIModelEvaluation(
+                evaluation.modelName(),
+                evaluation.prediction(),
+                evaluation.confidence(),
+                evaluation.status(),
+                evaluation.message()
+        );
     }
 }

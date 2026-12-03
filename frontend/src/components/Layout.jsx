@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import {
   Activity,
-  Brain,
   FileBarChart2,
   HeartPulse,
   LogOut,
   Menu,
-  Network,
   ShieldCheck,
   Sparkles,
   Users,
@@ -14,15 +12,14 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { getRoleLabel } from '../utils/clinicalLabels';
 
 const ROUTE_TITLES = {
   '/': 'Tableau de bord clinique',
   '/patient-portal': 'Mon Espace Santé Patient',
   '/patients': 'Dossiers Patients',
-  '/results': 'Analyses & Historique IA',
-  '/xai-rag': 'Laboratoire XAI & RAG Médical',
-  '/architecture': 'Topologie Microservices',
-  '/users': 'Administration des Accès',
+  '/results': 'Historique des examens',
+  '/users': 'Gestion des comptes',
 };
 
 function getInitials(user) {
@@ -51,9 +48,7 @@ export function Layout() {
     : [
         { to: '/', label: 'Tableau de bord', icon: Activity, end: true },
         { to: '/patients', label: 'Patients', icon: Users },
-        { to: '/results', label: 'Analyses IA', icon: FileBarChart2 },
-        { to: '/xai-rag', label: 'Labo XAI & RAG', icon: Brain },
-        { to: '/architecture', label: 'Architecture', icon: Network },
+        { to: '/results', label: 'Historique des examens', icon: FileBarChart2 },
       ];
   if (!isPatient && isAdmin) {
     navItems.push({ to: '/users', label: 'Utilisateurs', icon: ShieldCheck });
@@ -66,8 +61,8 @@ export function Layout() {
       : location.pathname.startsWith('/exams/')
       ? 'Examen Thoracique'
       : location.pathname.startsWith('/results/')
-      ? 'Rapport XAI & Diagnostic'
-      : 'MedVision X-RAG');
+      ? 'Compte-rendu d’examen'
+      : 'MedVision');
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-sidebar-gradient text-white">
@@ -80,10 +75,10 @@ export function Layout() {
             </div>
             <div>
               <div className="font-bold tracking-tight text-white text-base leading-tight">
-                MedVision <span className="text-medical-300">X-RAG</span>
+                MedVision
               </div>
               <div className="text-[11px] font-medium text-brand-200/75 tracking-wide">
-                Imagerie Thoracique IA
+                Suivi des examens
               </div>
             </div>
           </div>
@@ -99,7 +94,7 @@ export function Layout() {
 
         <div className="px-4 pt-5 pb-2">
           <p className="px-3 text-[11px] font-semibold uppercase tracking-widest text-brand-200/50">
-            Navigation Clinique
+            Menu principal
           </p>
         </div>
 
@@ -136,7 +131,7 @@ export function Layout() {
           </div>
           <div className="mt-2.5 flex items-center justify-between">
             <span className="inline-flex items-center gap-1 rounded-full bg-medical-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-medical-200 ring-1 ring-inset ring-medical-400/30">
-              {user?.role}
+              {getRoleLabel(user?.role)}
             </span>
             <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -192,23 +187,15 @@ export function Layout() {
                 <Menu className="h-5 w-5" />
               </button>
               <div>
-                <div className="text-xs font-medium text-slate-400">MedVision X-RAG · PFA EMSI</div>
+                <div className="text-xs font-medium text-slate-400">
+                  {isPatient ? 'Espace patient' : 'Espace médical'}
+                </div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
                   {currentTitle}
                 </h2>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/80 px-3 py-1 text-[11px] font-medium text-amber-800">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                Prototype académique de recherche — Usage non clinique
-              </div>
-              <div className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-medical-50 border border-medical-200/80 px-3 py-1 text-[11px] font-semibold text-medical-700">
-                <Brain className="h-3.5 w-3.5" />
-                XAI + RAG Actif
-              </div>
-            </div>
           </div>
         </header>
 

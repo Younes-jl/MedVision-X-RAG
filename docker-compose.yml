@@ -233,12 +233,17 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka
       MODEL_NAME: ${MODEL_NAME:-legacy_cnn}
       MODEL_DIR: ${MODEL_DIR:-/srv/legacy-models}
+      CNN_MODEL_PATH: ${CNN_MODEL_PATH:-/srv/legacy-models/best_model.pth}
+      VIT_MODEL_PATH: ${VIT_MODEL_PATH:-/srv/vit-models/vit_best_model.pth}
+      XGBOOST_MODEL_PATH: ${XGBOOST_MODEL_PATH:-/srv/xgboost-models/xgboost_model.json}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
     volumes:
       - ./ai-service/models:/srv/models:ro
       - ./ai/artifacts/cnn:/srv/legacy-models:ro
+      - ./ai/artifacts/vit:/srv/vit-models:ro
+      - ./ai/artifacts/XgBoost:/srv/xgboost-models:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/ai/health"]
       interval: 15s

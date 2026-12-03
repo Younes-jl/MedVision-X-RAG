@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ShieldCheck, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '../api/client';
 import { useToast } from '../context/ToastContext';
+import { getRoleLabel } from '../utils/clinicalLabels';
 
 const EMPTY_USER = {
   username: '',
@@ -51,7 +52,7 @@ export function UsersPage() {
       await apiClient.post('/api/users', form);
       showToast({
         title: 'Compte utilisateur créé',
-        message: `@${form.username} (${form.role}) est prêt.`,
+        message: `Le compte de ${form.fullName} est prêt.`,
         variant: 'success',
       });
       setForm(EMPTY_USER);
@@ -87,14 +88,14 @@ export function UsersPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            Administration des utilisateurs
+            Gestion des comptes
           </h1>
           <p className="text-sm text-slate-500">
-            Contrôle d'accès RBAC (ADMIN · DOCTOR · RADIOLOGIST · TECHNICIAN)
+            Gérez les comptes et les accès de votre équipe.
           </p>
         </div>
         <span className="badge badge-admin">
-          <ShieldCheck className="h-3.5 w-3.5" /> Zone Administrateur
+          <ShieldCheck className="h-3.5 w-3.5" /> Administration
         </span>
       </div>
 
@@ -154,7 +155,7 @@ export function UsersPage() {
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 className="input-field"
-                placeholder="karim@medvision.local"
+                placeholder="karim@exemple.fr"
               />
             </div>
             <div>
@@ -180,10 +181,10 @@ export function UsersPage() {
                 onChange={(e) => setForm({ ...form, role: e.target.value })}
                 className="input-field"
               >
-                <option value="DOCTOR">DOCTOR — Médecin</option>
-                <option value="RADIOLOGIST">RADIOLOGIST — Radiologue</option>
-                <option value="TECHNICIAN">TECHNICIAN — Technicien</option>
-                <option value="ADMIN">ADMIN — Administrateur</option>
+                <option value="DOCTOR">Médecin</option>
+                <option value="RADIOLOGIST">Radiologue</option>
+                <option value="TECHNICIAN">Technicien</option>
+                <option value="ADMIN">Administrateur</option>
               </select>
             </div>
             <button type="submit" disabled={saving} className="btn-primary w-full">
@@ -222,7 +223,7 @@ export function UsersPage() {
                       <td className="px-6 py-4 text-xs text-slate-600">{u.email}</td>
                       <td className="px-6 py-4">
                         <span className={`badge ${ROLE_BADGE_CLASSES[u.role] || 'badge-archived'}`}>
-                          {u.role}
+                          {getRoleLabel(u.role)}
                         </span>
                       </td>
                       <td className="px-6 py-4">

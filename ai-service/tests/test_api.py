@@ -30,6 +30,9 @@ def _make_sample_png_base64() -> str:
 class TestAiServiceApi(unittest.TestCase):
     def setUp(self):
         ai_main.state["model"] = None
+        ai_main.state["comparison_cnn"] = None
+        ai_main.state["comparison_vit"] = None
+        ai_main.state["xgboost_model"] = None
         ai_main.state["info"] = {}
 
     def test_health_responds_when_model_not_loaded(self):
@@ -72,6 +75,11 @@ class TestAiServiceApi(unittest.TestCase):
             "status": "COMPLETED",
             "heatmapBase64": None,
             "heatmapRegion": "",
+            "modelEvaluations": [
+                {"modelName": "CNN", "prediction": "PNEUMONIA", "confidence": 0.9123, "status": "COMPLETED", "message": None},
+                {"modelName": "ViT", "prediction": None, "confidence": None, "status": "UNAVAILABLE", "message": "Poids ViT entraînés indisponibles."},
+                {"modelName": "XGBoost", "prediction": "NORMAL", "confidence": 0.812, "status": "COMPLETED", "message": None},
+            ],
         }
         with patch("app.main.predict_pil", return_value=mocked_result):
             r = client.post("/api/ai/predict", json={"imageBase64": _make_sample_png_base64()})
@@ -80,6 +88,43 @@ class TestAiServiceApi(unittest.TestCase):
         self.assertEqual(data["prediction"], "PNEUMONIA")
         self.assertEqual(data["status"], "COMPLETED")
         self.assertEqual(data["modelVersion"], "1.0")
+        self.assertEqual(len(data["modelEvaluations"]), 3)
+        self.assertEqual(data["modelEvaluations"][1]["status"], "UNAVAILABLE")
+
+    def test_comparison_returns_vit_prediction_when_model_is_loaded(self):
+        import numpy as np
+
+        class FakeXGBoost:
+            def predict_proba(self, _features):
+                return np.asarray([[0.1, 0.9]])
+
+        model = object()
+        ai_main.state["model"] = model
+        ai_main.state["comparison_cnn"] = model
+        ai_main.state["comparison_vit"] = object()
+        ai_main.state["xgboost_model"] = FakeXGBoost()
+        image = Image.new("RGB", (64, 64), color=(120, 120, 120))
+
+        with patch.object(ai_main, "MODEL_NAME", "legacy_cnn"):
+            with patch.object(
+                ai_main,
+                "_predict_torch_model",
+                return_value={"prediction": "NORMAL", "confidence": 0.73},
+            ):
+                evaluations = ai_main._build_model_evaluations(
+                    image,
+                    None,
+                    {"prediction": "PNEUMONIA", "confidence": 0.7685},
+                )
+
+        self.assertEqual([item["modelName"] for item in evaluations], ["CNN", "ViT", "XGBoost"])
+        self.assertEqual(evaluations[0]["prediction"], "PNEUMONIA")
+        self.assertEqual(evaluations[0]["status"], "COMPLETED")
+        self.assertEqual(evaluations[1]["prediction"], "NORMAL")
+        self.assertEqual(evaluations[1]["confidence"], 0.73)
+        self.assertEqual(evaluations[1]["status"], "COMPLETED")
+        self.assertEqual(evaluations[2]["prediction"], "PNEUMONIA")
+        self.assertAlmostEqual(evaluations[2]["confidence"], 0.9, places=4)
 
     def test_lifespan_startup_and_real_xray_decode(self):
         with TestClient(ai_main.app) as lifespan_client:
