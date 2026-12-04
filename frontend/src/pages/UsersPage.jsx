@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '../api/client';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useToast } from '../context/ToastContext';
 import { getRoleLabel } from '../utils/clinicalLabels';
 
@@ -85,19 +86,15 @@ export function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            Gestion des comptes
-          </h1>
-          <p className="text-sm text-slate-500">
-            Gérez les comptes et les accès de votre équipe.
-          </p>
-        </div>
-        <span className="badge badge-admin">
-          <ShieldCheck className="h-3.5 w-3.5" /> Administration
-        </span>
-      </div>
+      <PageHeader
+        title="Gestion des comptes"
+        subtitle="Gérez les comptes et les accès de votre équipe."
+        badge={
+          <span className="badge badge-admin">
+            <ShieldCheck className="h-3.5 w-3.5" /> Administration
+          </span>
+        }
+      />
 
       {error && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">

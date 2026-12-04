@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '../api/client';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useToast } from '../context/ToastContext';
 
 const EMPTY_FORM = { firstName: '', lastName: '', birthYear: 1985, gender: 'M', email: '' };
@@ -126,17 +127,15 @@ export function PatientsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Dossiers Patients</h1>
-          <p className="text-sm text-slate-500">
-            Gestion clinique centralisée, recherche rapide et archivage sécurisé
-          </p>
-        </div>
-        <button type="button" onClick={openCreate} className="btn-primary">
-          <Plus className="h-4 w-4" /> Nouveau patient
-        </button>
-      </div>
+      <PageHeader
+        title="Dossiers Patients"
+        subtitle="Gestion clinique centralisée, recherche rapide et archivage sécurisé."
+        actions={
+          <button type="button" onClick={openCreate} className="btn-primary">
+            <Plus className="h-4 w-4" /> Nouveau patient
+          </button>
+        }
+      />
 
       {error && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
@@ -145,7 +144,7 @@ export function PatientsPage() {
       )}
 
       {/* Search & Filters Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 border border-slate-200/80 shadow-card">
+      <div className="surface-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-1 min-w-[260px] items-center gap-2.5">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
