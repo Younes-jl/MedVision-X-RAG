@@ -1,9 +1,11 @@
 """Unit tests for RAG retrieval metrics, NLI verifier, XAI metrics, and Grad-CAM helpers."""
 
 import importlib.util
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import numpy as np
 from PIL import Image
@@ -15,7 +17,7 @@ if str(AI_SERVICE_DIR) not in sys.path:
 
 from app.gradcam_utils import describe_peak_region  # noqa: E402
 from app.rag import HybridMedicalRetriever  # noqa: E402
-from app.rag_pipeline import generate_explanation  # noqa: E402
+from app.rag_pipeline import _call_optional_llm, generate_explanation  # noqa: E402
 from app.verifier import verify_explanation  # noqa: E402
 
 
@@ -28,6 +30,53 @@ def _load_script_module(script_name: str, module_name: str):
 
 
 class TestRagAndXaiModules(unittest.TestCase):
+    def test_ollama_provider_uses_native_chat_api_without_api_key(self):
+        response = Mock()
+        response.json.return_value = {"message": {"content": "Explication Ollama."}}
+        references = [{"id": "D01", "title": "Référence", "text": "Donnée clinique"}]
+
+        with patch.dict(
+            os.environ,
+            {
+                "LLM_PROVIDER": "ollama",
+                "LLM_API_KEY": "",
+                "LLM_BASE_URL": "http://ollama:11434",
+                "LLM_MODEL": "qwen3:4b",
+            },
+            clear=True,
+        ):
+            with patch("app.rag_pipeline.httpx.post", return_value=response) as post:
+                explanation = _call_optional_llm("PNEUMONIA", 0.9, "", "none", references)
+
+        self.assertEqual(explanation, "Explication Ollama.")
+        args, kwargs = post.call_args
+        self.assertEqual(args[0], "http://ollama:11434/api/chat")
+        self.assertEqual(kwargs["headers"], {})
+        self.assertEqual(kwargs["json"]["model"], "qwen3:4b")
+        self.assertEqual(
+            [message["role"] for message in kwargs["json"]["messages"]],
+            ["system", "user"],
+        )
+        self.assertFalse(kwargs["json"]["think"])
+        self.assertEqual(kwargs["json"]["options"]["temperature"], 0.1)
+        self.assertEqual(kwargs["json"]["options"]["num_predict"], 250)
+
+    def test_ollama_provider_skips_generation_without_references(self):
+        with patch.dict(
+            os.environ,
+            {
+                "LLM_PROVIDER": "ollama",
+                "LLM_BASE_URL": "http://ollama:11434",
+                "LLM_MODEL": "qwen3:4b",
+            },
+            clear=True,
+        ):
+            with patch("app.rag_pipeline.httpx.post") as post:
+                explanation = _call_optional_llm("PNEUMONIA", 0.9, "", "none", [])
+
+        self.assertIsNone(explanation)
+        post.assert_not_called()
+
     def test_hybrid_retriever_returns_expected_top_docs(self):
         retriever = HybridMedicalRetriever()
         res_pneu = retriever.search("consolidation alvéolaire bronchogramme aérique", top_k=3, mode="hybrid")

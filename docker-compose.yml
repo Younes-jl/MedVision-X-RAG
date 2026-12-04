@@ -220,11 +220,26 @@ services:
       start_period: 35s
       retries: 10
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: medvision-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   ai-service:
     build: ./ai-service
     restart: unless-stopped
     depends_on:
       eureka-server:
+        condition: service_healthy
+      ollama:
         condition: service_healthy
     # Pas de ports exposés en production
     environment:
@@ -236,14 +251,16 @@ services:
       CNN_MODEL_PATH: ${CNN_MODEL_PATH:-/srv/legacy-models/best_model.pth}
       VIT_MODEL_PATH: ${VIT_MODEL_PATH:-/srv/vit-models/vit_best_model.pth}
       XGBOOST_MODEL_PATH: ${XGBOOST_MODEL_PATH:-/srv/xgboost-models/xgboost_model.json}
-      LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_BASE_URL: ${LLM_BASE_URL:-}
-      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_PROVIDER: ollama
+      LLM_API_KEY: ""
+      LLM_BASE_URL: http://ollama:11434
+      LLM_MODEL: llama3.2
     volumes:
       - ./ai-service/models:/srv/models:ro
       - ./ai/artifacts/cnn:/srv/legacy-models:ro
       - ./ai/artifacts/vit:/srv/vit-models:ro
       - ./ai/artifacts/XgBoost:/srv/xgboost-models:ro
+      - ./ai/src/rag/vectorstore/chroma_db:/srv/rag/vectorstore/chroma_db
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/ai/health"]
       interval: 15s
@@ -297,3 +314,4 @@ volumes:
   exam_data:
   analysis_data:
   exam_images:
+  ollama_data:
