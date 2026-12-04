@@ -1,15 +1,31 @@
-# Add AI project dependencies here.
 
+# Deep Learning
 torch
 torchvision
+
+# Data processing
 numpy
 pandas
 scikit-learn
+
+# Visualization
 matplotlib
 seaborn
+
+# Image processing
 Pillow
-xgboost
 scikit-image
+
+# Machine Learning
+xgboost
+
+# RAG and scientific documents
+pymupdf
+sentence-transformers
+chromadb
+
+# API
 fastapi
 uvicorn
 python-multipart
+httpx
