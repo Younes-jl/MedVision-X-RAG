@@ -49,13 +49,21 @@ def create_metadata(chunk):
     document_metadata = chunk.get("metadata", {})
 
     for field in [
-        "title", "category", "year",
-        "authors", "doi", "pmcid"
+        "title",
+        "authors",
+        "year",
+        "source",
+        "doi",
+        "pmid",
+        "pmcid",
+        "category",
+        "license",
+        "url"
     ]:
         value = document_metadata.get(field)
 
-        if value and str(value).strip():
-            metadata[field] = str(value)
+        if value is not None and str(value).strip():
+            metadata[field] = str(value).strip()
 
     return metadata
 

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   Brain,
   CheckCircle2,
   ImagePlus,
+  Loader2,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -21,6 +23,7 @@ export function ExamDetailPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [exam, setExam] = useState(null);
+  const [existingResult, setExistingResult] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [dragActive, setDragActive] = useState(false);
@@ -34,8 +37,13 @@ export function ExamDetailPage() {
     setLoading(true);
     setError('');
     try {
-      const { data } = await apiClient.get(`/api/exams/${id}`);
-      setExam(data);
+      const [examRes, resultsRes] = await Promise.all([
+        apiClient.get(`/api/exams/${id}`),
+        apiClient.get(`/api/exams/${id}/results`).catch(() => ({ data: [] })),
+      ]);
+      setExam(examRes.data);
+      const completed = (resultsRes.data || []).find((r) => r.status === 'COMPLETED') || null;
+      setExistingResult(completed);
     } catch (err) {
       setError(getApiErrorMessage(err, 'Impossible de charger l’examen'));
     } finally {
@@ -112,11 +120,16 @@ export function ExamDetailPage() {
   }
 
   async function handleAnalyze() {
+    if (existingResult) {
+      navigate(`/results/${existingResult.id}`);
+      return;
+    }
     setAnalyzing(true);
     setError('');
     try {
       const { data } = await apiClient.post(`/api/exams/${id}/analyze`, null, {
         headers: { 'Idempotency-Key': idempotencyKey },
+        timeout: 150000,
       });
       const resultLabel = getPredictionLabel(data.prediction);
       showToast({
@@ -125,8 +138,11 @@ export function ExamDetailPage() {
         variant: data.prediction === 'PNEUMONIA' ? 'warning' : 'success',
       });
       navigate(`/results/${data.id}`);
-    } catch {
-      const msg = 'Nous n’avons pas pu analyser cet examen. Réessayez plus tard ou contactez votre établissement.';
+    } catch (err) {
+      const isTimeout = err?.code === 'ECONNABORTED';
+      const msg = isTimeout
+        ? 'Le délai d’attente de l’analyse IA (modèle + explication RAG) a été dépassé. Veuillez réessayer.'
+        : getApiErrorMessage(err, 'Nous n’avons pas pu analyser cet examen. Réessayez plus tard ou contactez votre établissement.');
       setError(msg);
       showToast({ title: 'Analyse impossible', message: msg, variant: 'error' });
     } finally {
@@ -319,15 +335,42 @@ export function ExamDetailPage() {
             )}
           </div>
 
-          <button
-            type="button"
-            disabled={!latestImage || analyzing}
-            onClick={handleAnalyze}
-            className="btn-primary w-full py-3"
-          >
-            <Sparkles className="h-4 w-4" />
-            {analyzing ? 'Analyse en cours...' : 'Analyser la radiographie'}
-          </button>
+          {existingResult ? (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900 space-y-1">
+                <div className="font-bold">Analyse IA déjà effectuée</div>
+                <div>
+                  Résultat : <strong>{getPredictionLabel(existingResult.prediction)}</strong> (
+                  {(existingResult.confidence * 100).toFixed(1)} %)
+                </div>
+              </div>
+              <Link to={`/results/${existingResult.id}`} className="btn-primary w-full py-3">
+                Consulter l’analyse IA <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {analyzing && (
+                <div className="rounded-xl border border-brand-200 bg-brand-50/70 px-3.5 py-2.5 text-xs text-brand-800 flex items-center gap-2.5">
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0 text-brand-600" />
+                  <span>Analyse de la radiographie, carte Grad-CAM et explication RAG Llama 3.2 en cours...</span>
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={!latestImage || analyzing}
+                onClick={handleAnalyze}
+                className="btn-primary w-full py-3"
+              >
+                {analyzing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                {analyzing ? 'Analyse en cours...' : 'Analyser la radiographie'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

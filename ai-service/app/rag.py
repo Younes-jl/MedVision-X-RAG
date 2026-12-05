@@ -120,13 +120,27 @@ def search(
 
         retrieved_documents.append({
             "id": chunk_id,
+
+            # Informations documentaires
             "title": metadata.get("title", ""),
-            "source": metadata.get("filename", ""),
-            "category": metadata.get("category", ""),
+            "source": metadata.get("source") or metadata.get("filename", ""),
             "document_id": metadata.get("document_id", ""),
+            "category": metadata.get("category", ""),
+
+            # Informations bibliographiques
+            "authors": metadata.get("authors", ""),
+            "year": metadata.get("year"),
+            "doi": metadata.get("doi", ""),
+            "url": metadata.get("url", ""),
+
+            # Localisation du passage
             "page_number": metadata.get("page_number"),
             "chunk_index": metadata.get("chunk_index"),
+
+            # Contenu scientifique
             "text": document,
+
+            # Informations de recherche
             "rank": index + 1,
             "score": round(1.0 - float(distance), 6),
             "distance": round(float(distance), 6)

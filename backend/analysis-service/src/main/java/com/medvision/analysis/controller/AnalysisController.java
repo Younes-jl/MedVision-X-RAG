@@ -43,6 +43,11 @@ public class AnalysisController {
         return builder.body(outcome.result());
     }
 
+    @GetMapping("/api/exams/{examId}/results")
+    public ResponseEntity<List<ResultResponse>> findByExam(@PathVariable Long examId) {
+        return ResponseEntity.ok(analysisService.findByExamId(examId));
+    }
+
     @GetMapping("/api/results")
     public ResponseEntity<List<ResultResponse>> findAll() {
         return ResponseEntity.ok(analysisService.findAll());

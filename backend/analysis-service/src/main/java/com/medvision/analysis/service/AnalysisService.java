@@ -1,7 +1,9 @@
 package com.medvision.analysis.service;
 
 import com.medvision.analysis.client.ResilientClientsService;
+import com.medvision.analysis.dto.AiExplainResponse;
 import com.medvision.analysis.dto.AiPredictResponse;
+import com.medvision.analysis.dto.AiVerifyResponse;
 import com.medvision.analysis.dto.AnalysisCompletedEvent;
 import com.medvision.analysis.dto.DashboardSummaryResponse;
 import com.medvision.analysis.dto.ExamSummaryDto;
@@ -47,6 +49,7 @@ public class AnalysisService {
     private final AIModelRepository modelRepository;
     private final IdempotencyRecordRepository idempotencyRepository;
     private final AnalysisPersistenceService persistenceService;
+    private final AsyncRagService asyncRagService;
     private final ResilientClientsService clients;
     private final ResultMapper mapper;
     private final ReportPdfService pdfService;
@@ -54,22 +57,26 @@ public class AnalysisService {
     private final String exchange;
     private final String routingKey;
     private final String defaultRecipient;
+    private final boolean asyncRagEnabled;
 
     public AnalysisService(AIResultRepository resultRepository,
                            AIModelRepository modelRepository,
                            IdempotencyRecordRepository idempotencyRepository,
                            AnalysisPersistenceService persistenceService,
+                           AsyncRagService asyncRagService,
                            ResilientClientsService clients,
                            ResultMapper mapper,
                            ReportPdfService pdfService,
                            RabbitTemplate rabbitTemplate,
                            @Value("${app.rabbitmq.exchange:medvision.events}") String exchange,
                            @Value("${app.rabbitmq.routing-key:analysis.completed}") String routingKey,
-                           @Value("${app.notification.default-recipient:radiology@medvision.local}") String defaultRecipient) {
+                           @Value("${app.notification.default-recipient:radiology@medvision.local}") String defaultRecipient,
+                           @Value("${app.analysis.async-rag:true}") boolean asyncRagEnabled) {
         this.resultRepository = resultRepository;
         this.modelRepository = modelRepository;
         this.idempotencyRepository = idempotencyRepository;
         this.persistenceService = persistenceService;
+        this.asyncRagService = asyncRagService;
         this.clients = clients;
         this.mapper = mapper;
         this.pdfService = pdfService;
@@ -77,6 +84,7 @@ public class AnalysisService {
         this.exchange = exchange;
         this.routingKey = routingKey;
         this.defaultRecipient = defaultRecipient;
+        this.asyncRagEnabled = asyncRagEnabled;
     }
 
     public record AnalysisRunOutcome(ResultResponse result, boolean replayed) {
@@ -92,6 +100,12 @@ public class AnalysisService {
             if (replayed.isPresent()) {
                 return new AnalysisRunOutcome(replayed.get(), true);
             }
+        }
+
+        Optional<AIResult> existingCompleted =
+                resultRepository.findFirstByExamIdAndStatusOrderByCreatedAtDescIdDesc(examId, "COMPLETED");
+        if (existingCompleted.isPresent()) {
+            return new AnalysisRunOutcome(mapper.toResponse(existingCompleted.get()), true);
         }
 
         ExamSummaryDto exam = clients.getExamOrThrow(examId);
@@ -121,12 +135,34 @@ public class AnalysisService {
         }
         long elapsedMs = System.currentTimeMillis() - t0;
 
+        AiExplainResponse explainResponse = null;
+        AiVerifyResponse verifyResponse = null;
+        if (!asyncRagEnabled) {
+            explainResponse = clients.tryExplain(
+                    prediction.prediction(),
+                    prediction.confidence(),
+                    prediction.heatmapRegion(),
+                    prediction.noiseLevel()
+            ).orElse(null);
+
+            verifyResponse = (explainResponse != null && explainResponse.explanation() != null)
+                    ? clients.tryVerify(
+                            explainResponse.explanation(),
+                            explainResponse.references(),
+                            prediction.prediction(),
+                            prediction.confidence()
+                    ).orElse(null)
+                    : null;
+        }
+
         ResultResponse saved;
         try {
             saved = persistenceService.saveCompletedAnalysis(
                     examId,
                     exam.patientId(),
                     prediction,
+                    explainResponse,
+                    verifyResponse,
                     elapsedMs,
                     idempotencyKey
             );
@@ -138,6 +174,10 @@ public class AnalysisService {
                 }
             }
             throw ex;
+        }
+
+        if (asyncRagEnabled) {
+            asyncRagService.generateAndPersistExplanationAsync(saved.id(), prediction);
         }
 
         clients.tryMarkExamAnalyzed(examId);
@@ -159,6 +199,14 @@ public class AnalysisService {
         return resultRepository.findById(id)
                 .map(mapper::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Résultat d'analyse introuvable : " + id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResultResponse> findByExamId(Long examId) {
+        return resultRepository.findByExamIdOrderByCreatedAtDescIdDesc(examId)
+                .stream()
+                .map(mapper::toResponse)
+                .toList();
     }
 
     @Transactional(readOnly = true)

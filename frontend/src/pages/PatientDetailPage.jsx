@@ -7,8 +7,10 @@ import {
   Calendar,
   FilePlus2,
   HeartPulse,
+  Loader2,
   MessageSquarePlus,
   Save,
+  Sparkles,
   Stethoscope,
   Upload,
   UserPlus,
@@ -64,6 +66,7 @@ export function PatientDetailPage() {
   const [modality, setModality] = useState('CHEST_XRAY');
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [creating, setCreating] = useState(false);
+  const [analyzingExamId, setAnalyzingExamId] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -206,6 +209,32 @@ export function PatientDetailPage() {
       });
     } finally {
       setCreatingAccount(false);
+    }
+  }
+
+  async function handleAnalyzeExam(examId) {
+    setAnalyzingExamId(examId);
+    setError('');
+    try {
+      const { data } = await apiClient.post(`/api/exams/${examId}/analyze`, null, {
+        headers: { 'Idempotency-Key': `exam-${examId}` },
+        timeout: 150000,
+      });
+      showToast({
+        title: 'Analyse terminée',
+        message: `Résultat : ${getPredictionLabel(data.prediction)}.`,
+        variant: data.prediction === 'PNEUMONIA' ? 'warning' : 'success',
+      });
+      navigate(`/results/${data.id}`);
+    } catch (err) {
+      const isTimeout = err?.code === 'ECONNABORTED';
+      const msg = isTimeout
+        ? 'Le délai d’attente de l’analyse IA a été dépassé. Veuillez réessayer.'
+        : getApiErrorMessage(err, 'Impossible de lancer l’analyse IA pour cet examen.');
+      setError(msg);
+      showToast({ title: 'Analyse impossible', message: msg, variant: 'error' });
+    } finally {
+      setAnalyzingExamId(null);
     }
   }
 
@@ -429,33 +458,63 @@ export function PatientDetailPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                {exams.map((ex) => (
-                  <div
-                    key={ex.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 hover:bg-brand-50/30 transition-colors"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-bold text-slate-900">Examen #{ex.id}</span>
-                        <span className="rounded-md bg-white px-2 py-0.5 font-mono text-xs font-semibold text-brand-700 border border-brand-200/60">
-                          {getModalityLabel(ex.modality)}
-                        </span>
-                        <span className="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                          {getExamStatusLabel(ex.status)}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-1">
-                        {ex.clinicalNotes || 'Aucune note clinique saisie'}
-                      </p>
-                    </div>
-                    <Link
-                      to={`/exams/${ex.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-brand-700 border border-brand-200 shadow-sm hover:bg-brand-50 transition-colors"
+                {exams.map((ex) => {
+                  const existingResult = results.find(
+                    (r) => r.examId === ex.id && r.status === 'COMPLETED'
+                  );
+                  const isAnalyzingThis = analyzingExamId === ex.id;
+                  return (
+                    <div
+                      key={ex.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 hover:bg-brand-50/30 transition-colors"
                     >
-                      Ouvrir l'examen <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                ))}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="font-bold text-slate-900">Examen #{ex.id}</span>
+                          <span className="rounded-md bg-white px-2 py-0.5 font-mono text-xs font-semibold text-brand-700 border border-brand-200/60">
+                            {getModalityLabel(ex.modality)}
+                          </span>
+                          <span className="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                            {getExamStatusLabel(ex.status)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">
+                          {ex.clinicalNotes || 'Aucune note clinique saisie'}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {existingResult ? (
+                          <Link
+                            to={`/results/${existingResult.id}`}
+                            className="btn-primary px-3.5 py-2 text-xs"
+                          >
+                            Voir l'analyse IA <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        ) : ex.latestImageId ? (
+                          <button
+                            type="button"
+                            disabled={analyzingExamId !== null}
+                            onClick={() => handleAnalyzeExam(ex.id)}
+                            className="btn-primary px-3.5 py-2 text-xs"
+                          >
+                            {isAnalyzingThis ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="h-3.5 w-3.5" />
+                            )}
+                            {isAnalyzingThis ? 'Analyse IA...' : 'Analyser la radiographie'}
+                          </button>
+                        ) : null}
+                        <Link
+                          to={`/exams/${ex.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-brand-700 border border-brand-200 shadow-sm hover:bg-brand-50 transition-colors"
+                        >
+                          Ouvrir l'examen <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -485,10 +544,27 @@ export function PatientDetailPage() {
                         <span className={`badge ${isPneu ? 'badge-pneumonia' : 'badge-normal'}`}>
                           {getPredictionLabel(r.prediction)}
                         </span>
+                        {Number.isFinite(r.confidence) && (
+                          <span className="text-xs font-semibold text-slate-700 tabular-nums">
+                            {(r.confidence * 100).toFixed(1)} %
+                          </span>
+                        )}
                         <span className="badge badge-archived">
                           {getReportStatusLabel(r.validationStatus)}
                         </span>
-                        <span className="text-xs text-slate-400">Examen #{r.examId}</span>
+                        {r.explanation && (
+                          <span className="badge badge-medical">RAG</span>
+                        )}
+                        <span className="text-xs text-slate-400">
+                          Examen #{r.examId}
+                          {r.createdAt
+                            ? ` · ${new Intl.DateTimeFormat('fr-FR', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              }).format(new Date(r.createdAt))}`
+                            : ''}
+                        </span>
                       </div>
                       <Link
                         to={`/results/${r.id}`}

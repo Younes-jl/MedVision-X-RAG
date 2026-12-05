@@ -5,8 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.medvision.analysis.client.AiInferenceClient;
 import com.medvision.analysis.client.ExamClient;
 import com.medvision.analysis.client.PatientClient;
+import com.medvision.analysis.dto.AiExplainRequest;
+import com.medvision.analysis.dto.AiExplainResponse;
 import com.medvision.analysis.dto.AiPredictRequest;
 import com.medvision.analysis.dto.AiPredictResponse;
+import com.medvision.analysis.dto.AiReferenceDto;
+import com.medvision.analysis.dto.AiVerifyRequest;
+import com.medvision.analysis.dto.AiVerifyResponse;
 import com.medvision.analysis.dto.AnalysisCompletedEvent;
 import com.medvision.analysis.dto.ExamSummaryDto;
 import com.medvision.analysis.dto.ModelEvaluationResponse;
@@ -43,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.analysis.async-rag=false")
 @AutoConfigureMockMvc
 class AnalysisControllerTest {
 
@@ -96,6 +101,21 @@ class AnalysisControllerTest {
                                 new ModelEvaluationResponse("ViT", null, null, "UNAVAILABLE", "Poids ViT entraînés indisponibles."),
                                 new ModelEvaluationResponse("XGBoost", "NORMAL", 0.812, "COMPLETED", null)
                         )));
+        when(aiInferenceClient.explain(any(AiExplainRequest.class))).thenReturn(
+                new AiExplainResponse(
+                        "PNEUMONIA",
+                        0.9312,
+                        "Le modèle prédit une suspicion de PNEUMONIE (93.1%) [D01]. Prototype académique [D16].",
+                        List.of("D01", "D16"),
+                        List.of(
+                                new AiReferenceDto("D01", "Pneumonie bactérienne", "Radiopaedia", "clinical", "Opacité alvéolaire...", 1, 0.91),
+                                new AiReferenceDto("D16", "Avertissement médical", "MedVision", "disclaimer", "Prototype académique...", 2, 0.0)
+                        ),
+                        "llm_rag",
+                        "Analyse indicative générée par l'IA, soumise à validation médicale."
+                ));
+        when(aiInferenceClient.verify(any(AiVerifyRequest.class))).thenReturn(
+                new AiVerifyResponse("VERIFIED", 2, 0, 2, 1.0, "deterministic_grounding"));
         when(patientClient.getPatientById(1L)).thenReturn(
                 new PatientSummaryDto(1L, "P-11112222", "Nadia", "Kabbaj", 1990, "F", false));
         when(patientClient.getPatientCount()).thenReturn(Map.of("total", 4L));
@@ -107,6 +127,10 @@ class AnalysisControllerTest {
                 .andExpect(jsonPath("$.prediction").value("PNEUMONIA"))
                 .andExpect(jsonPath("$.confidence").value(0.9312))
                 .andExpect(jsonPath("$.modelName").value("legacy_cnn"))
+                .andExpect(jsonPath("$.explanationMode").value("llm_rag"))
+                .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"))
+                .andExpect(jsonPath("$.references.length()").value(2))
+                .andExpect(jsonPath("$.citations[0]").value("D01"))
                 .andExpect(jsonPath("$.modelEvaluations[0].modelName").value("CNN"))
                 .andExpect(jsonPath("$.modelEvaluations[1].status").value("UNAVAILABLE"))
                 .andExpect(jsonPath("$.modelEvaluations[2].confidence").value(0.812))
@@ -122,7 +146,21 @@ class AnalysisControllerTest {
                 .andExpect(header().string("Idempotent-Replay", "true"))
                 .andExpect(jsonPath("$.id").value(resultId));
 
+        // Calling analyze on same exam with a different key must also return existing completed analysis (no duplicate run)
+        mockMvc.perform(post("/api/exams/10/analyze")
+                        .header("Idempotency-Key", "idem-other"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Idempotent-Replay", "true"))
+                .andExpect(jsonPath("$.id").value(resultId));
+
+        mockMvc.perform(get("/api/exams/10/results"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(resultId));
+
         verify(aiInferenceClient, times(1)).predict(any(AiPredictRequest.class));
+        verify(aiInferenceClient, times(1)).explain(any(AiExplainRequest.class));
+        verify(aiInferenceClient, times(1)).verify(any(AiVerifyRequest.class));
         verify(rabbitTemplate, times(1))
                 .convertAndSend(anyString(), anyString(), any(AnalysisCompletedEvent.class));
         verify(examClient, times(1)).updateStatus(eq(10L), eq("ANALYZED"));

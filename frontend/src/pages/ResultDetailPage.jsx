@@ -3,15 +3,19 @@ import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
+  Calendar,
   CheckCircle2,
   Download,
   Eye,
   FileCheck2,
-  FileText,
   Layers,
+  Loader2,
   Maximize2,
   Send,
+  ShieldAlert,
   Sliders,
+  Sparkles,
   Stethoscope,
   User,
   X,
@@ -25,6 +29,74 @@ import {
   getPredictionLabel,
   getReportStatusLabel,
 } from '../utils/clinicalLabels';
+
+const RAG_SECTION_TITLES = [
+  'Synthèse générale',
+  'Contexte scientifique',
+  "Éléments d'interprétation",
+  'Limites et points de vigilance',
+];
+
+function stripInternalChunkIds(text) {
+  if (!text || typeof text !== 'string') return '';
+  return text
+    .replace(/\s*\[(?:[a-zA-Z0-9_-]+_page_\d+_chunk_\d+|D\d+(?:_p\d+)?)\]/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ \./g, '.')
+    .trim();
+}
+
+function parseRagSections(explanation) {
+  if (!explanation || typeof explanation !== 'string') return null;
+
+  const normalized = stripInternalChunkIds(explanation.replace(/\r\n/g, '\n'));
+  const headingRegex =
+    /(?:^|\n)\s*(?:#{1,4}\s*)?(?:\*{1,2})?(?:\d+[.)]\s*)?(Synth[eè]se g[eé]n[eé]rale|Contexte scientifique|[EÉ]l[eé]ments d['’]interpr[eé]tation|Limites et points de vigilance)(?:\*{1,2})?\s*:?(?:\*{1,2})?\s*/gi;
+
+  const matches = [...normalized.matchAll(headingRegex)];
+  if (matches.length < 2) return null;
+
+  const sections = matches.map((match, idx) => {
+    const start = match.index + match[0].length;
+    const end = idx + 1 < matches.length ? matches[idx + 1].index : normalized.length;
+    const rawTitle = match[1].replace(/\*{1,2}/g, '').trim();
+    const canonicalTitle =
+      RAG_SECTION_TITLES.find(
+        (t) => t.toLowerCase() === rawTitle.replace(/’/g, "'").toLowerCase()
+      ) || rawTitle;
+    const content = normalized
+      .slice(start, end)
+      .replace(/^\s*[:\-–]\s*/, '')
+      .replace(/\*{2}([^*]+)\*{2}/g, '$1')
+      .trim();
+    return { title: canonicalTitle, content };
+  }).filter((s) => s.content.length > 0);
+
+  return sections.length >= 2 ? sections : null;
+}
+
+function deduplicateReferences(references) {
+  if (!Array.isArray(references)) return [];
+  const seen = new Set();
+  const unique = [];
+
+  for (const ref of references) {
+    if (!ref) continue;
+    const title = (ref.title || '').trim();
+    const rawSource = (ref.source || '').trim();
+    const source = rawSource && !/\.pdf$/i.test(rawSource) ? rawSource : '';
+    const category = (ref.category || '').trim();
+    if (!title && !source) continue;
+
+    const docKey = (ref.document_id || '').trim().toLowerCase();
+    const dedupeKey = docKey || `${title.toLowerCase()}|${source.toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    unique.push({ title, category, source });
+  }
+  return unique;
+}
 
 export function ResultDetailPage() {
   const { id } = useParams();
@@ -56,6 +128,38 @@ export function ResultDetailPage() {
       .catch((err) => setError(getApiErrorMessage(err, 'Impossible de charger le résultat')))
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => {
+    if (!isStaff || details?.result?.explanationMode !== 'PENDING') return;
+
+    let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 60;
+
+    const timer = setInterval(async () => {
+      if (cancelled || attempts >= maxAttempts) {
+        clearInterval(timer);
+        return;
+      }
+      attempts += 1;
+      try {
+        const { data } = await apiClient.get(`/api/results/${id}/details`);
+        if (!cancelled && data?.result) {
+          setDetails(data);
+          if (data.result.explanationMode !== 'PENDING') {
+            clearInterval(timer);
+          }
+        }
+      } catch {
+        // Ignore transient polling errors; next tick will retry
+      }
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [id, isStaff, details?.result?.explanationMode]);
 
   async function handleValidate(targetStatus) {
     setValidating(true);
@@ -150,6 +254,21 @@ export function ResultDetailPage() {
   const statusLabel = getReportStatusLabel(valStatus);
   const resultLabel = getPredictionLabel(result.prediction);
   const modelEvaluations = Array.isArray(result.modelEvaluations) ? result.modelEvaluations : [];
+  const uniqueReferences = deduplicateReferences(result.references);
+  const ragSections = parseRagSections(result.explanation);
+  const isRagPending = isStaff && !result.explanation && result.explanationMode === 'PENDING';
+  const formattedDate = result.createdAt
+    ? new Intl.DateTimeFormat('fr-FR', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(result.createdAt))
+    : '—';
+  const confidencePct = Number.isFinite(result.confidence)
+    ? `${(result.confidence * 100).toFixed(1)} %`
+    : '—';
 
   return (
     <div className="space-y-6">
@@ -185,6 +304,30 @@ export function ResultDetailPage() {
               >
                 {statusLabel}
               </span>
+              {result.status && (
+                <span className="badge badge-archived">
+                  Analyse : {result.status}
+                </span>
+              )}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5 text-slate-400" /> {formattedDate}
+              </span>
+              {result.processingTimeMs > 0 && (
+                <span>Temps : {(result.processingTimeMs / 1000).toFixed(1)} s</span>
+              )}
+              {isStaff && result.heatmapRegion && (
+                <span>Zone Grad-CAM : <strong className="text-slate-700">{result.heatmapRegion}</strong></span>
+              )}
+              {isStaff && result.noiseLevel && (
+                <span>
+                  Bruit image :{' '}
+                  <strong className="text-slate-700">
+                    {result.noiseLevel === 'none' ? 'Aucun / Standard' : result.noiseLevel}
+                  </strong>
+                </span>
+              )}
             </div>
           </div>
 
@@ -213,11 +356,16 @@ export function ResultDetailPage() {
               )}
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider opacity-75">
-                  Résultat de l’analyse
+                  Analyse IA · {result.prediction}
                 </div>
                 <div className="text-lg font-extrabold tracking-tight">
                   {resultLabel}
                 </div>
+                {Number.isFinite(result.confidence) && (
+                  <div className="text-xs font-semibold opacity-85">
+                    Confiance : {confidencePct}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -515,6 +663,136 @@ export function ResultDetailPage() {
         )}
       </div>
 
+      {/* RAG + Llama 3.2 Clinical Explanation */}
+      {isStaff && (
+        <section className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Explication clinique IA (Llama 3.2 + RAG)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Synthèse générée à partir du corpus scientifique médical indexé.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {result.explanationMode && (
+                <span className="badge badge-medical">
+                  {result.explanationMode === 'llm_rag'
+                    ? 'Llama 3.2 + RAG'
+                    : result.explanationMode === 'PENDING'
+                    ? 'Génération en cours...'
+                    : result.explanationMode === 'FAILED'
+                    ? 'Explication indisponible'
+                    : 'Synthèse RAG structurée'}
+                </span>
+              )}
+              {result.verificationStatus && result.verificationStatus !== 'PENDING' && (
+                <span
+                  className={`badge ${
+                    result.verificationStatus === 'VERIFIED'
+                      ? 'badge-normal'
+                      : result.verificationStatus === 'CONTRADICTED'
+                      ? 'badge-pneumonia'
+                      : 'badge-archived'
+                  }`}
+                >
+                  NLI : {result.verificationStatus}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 leading-relaxed">
+            <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <strong>Analyse indicative générée par l’IA :</strong> ce résultat ne constitue pas un diagnostic médical
+              définitif et doit être validé par le médecin. Les éléments issus des références scientifiques ne doivent pas
+              être interprétés comme des signes observés sur la radiographie sans vérification visuelle.
+            </div>
+          </div>
+
+          {isRagPending ? (
+            <div className="flex items-center gap-3.5 rounded-2xl border border-medical-200 bg-medical-50/50 p-5 text-sm text-slate-700">
+              <Loader2 className="h-5 w-5 animate-spin text-medical-600 shrink-0" />
+              <div className="space-y-0.5">
+                <div className="font-semibold text-slate-900">
+                  L’explication clinique IA (Llama 3.2 + RAG) est en cours de génération...
+                </div>
+                <div className="text-xs text-slate-500">
+                  Le résultat de classification et la carte Grad-CAM sont déjà disponibles ci-dessus. Cette section se mettra à jour automatiquement.
+                </div>
+              </div>
+            </div>
+          ) : result.explanation ? (
+            ragSections ? (
+              <div className="grid grid-cols-1 gap-3.5">
+                {ragSections.map((section, index) => (
+                  <div
+                    key={section.title}
+                    className="rounded-2xl bg-slate-50/90 border border-slate-200/70 p-4 sm:p-5 space-y-1.5"
+                  >
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-brand-700">
+                      {index + 1}. {section.title}
+                    </h3>
+                    <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                      {section.content}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-slate-50/90 border border-slate-200/70 p-5 text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                {stripInternalChunkIds(result.explanation)}
+              </div>
+            )
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-400">
+              Aucune explication RAG disponible pour cette analyse.
+            </div>
+          )}
+
+          {uniqueReferences.length > 0 && (
+            <div className="space-y-3 pt-2 border-t border-slate-100">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <BookOpen className="h-3.5 w-3.5 text-brand-600" />
+                Références scientifiques utilisées ({uniqueReferences.length})
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {uniqueReferences.map((ref, index) => (
+                  <div
+                    key={`${ref.title}-${ref.source}-${index}`}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <h4 className="text-sm font-semibold text-slate-900 leading-snug">
+                        {ref.title || 'Document scientifique'}
+                      </h4>
+                      {ref.category && (
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 border border-slate-200 shrink-0">
+                          {ref.category}
+                        </span>
+                      )}
+                    </div>
+                    {ref.source && (
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        Source : {ref.source}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Doctor Validation & Publication Panel */}
       <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -598,28 +876,6 @@ export function ResultDetailPage() {
           </div>
         )}
       </div>
-
-      {/* Clinical explanation */}
-      {isStaff && (
-        <div className="rounded-2xl bg-white p-6 border border-slate-200/80 shadow-card space-y-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-medical-50 text-medical-600">
-              <FileText className="h-5 w-5" />
-            </div>
-            <h2 className="text-base font-bold text-slate-900">Explication complémentaire</h2>
-          </div>
-
-          {result.explanation ? (
-            <div className="rounded-2xl bg-slate-50/90 border border-slate-200/70 p-5 text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-              {result.explanation}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-400">
-              Aucune explication complémentaire disponible pour ce résultat.
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Image zoom */}
       {zoomOpen && heatmapSrc && (
