@@ -71,6 +71,23 @@ public class ExamService {
         return mapper.toExamResponse(examRepository.save(exam));
     }
 
+    @Transactional
+    public void delete(Long id) {
+        MedicalExam exam = examRepository.findById(id)
+                .orElseThrow(() -> new ExamNotFoundException(id));
+
+        for (MedicalImage image : exam.getImages()) {
+            if (image.getStoragePath() != null && !image.getStoragePath().isBlank()) {
+                try {
+                    Files.deleteIfExists(Path.of(image.getStoragePath()));
+                } catch (IOException ignored) {
+                    // Best-effort file cleanup; DB removal still proceeds
+                }
+            }
+        }
+        examRepository.delete(exam);
+    }
+
     @Transactional(readOnly = true)
     public List<ExamResponse> findAll(Long patientId) {
         List<MedicalExam> exams = patientId == null

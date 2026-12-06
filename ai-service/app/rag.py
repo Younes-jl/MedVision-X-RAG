@@ -12,12 +12,20 @@ from sentence_transformers import SentenceTransformer
 # CONFIGURATION
 # ==========================================
 
-CHROMA_DB_DIR = Path(
-    os.getenv(
-        "CHROMA_DB_DIR",
-        "/srv/rag/vectorstore/chroma_db"
-    )
-)
+def _resolve_chroma_dir() -> Path:
+    env_dir = os.getenv("CHROMA_DB_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir)
+    container_dir = Path("/srv/rag/vectorstore/chroma_db")
+    if container_dir.exists():
+        return container_dir
+    local_dir = Path(__file__).resolve().parents[2] / "ai" / "src" / "rag" / "vectorstore" / "chroma_db"
+    if local_dir.exists():
+        return local_dir
+    return container_dir
+
+
+CHROMA_DB_DIR = _resolve_chroma_dir()
 
 COLLECTION_NAME = "medvision_scientific_corpus"
 
@@ -35,10 +43,17 @@ MODEL_NAME = (
 def load_embedding_model():
     print("Chargement du modèle d'embeddings...")
 
-    model = SentenceTransformer(
-        MODEL_NAME,
-        device="cpu"
-    )
+    try:
+        model = SentenceTransformer(
+            MODEL_NAME,
+            device="cpu"
+        )
+    except Exception:
+        model = SentenceTransformer(
+            MODEL_NAME,
+            device="cpu",
+            local_files_only=True
+        )
 
     print("Modèle d'embeddings chargé.")
 

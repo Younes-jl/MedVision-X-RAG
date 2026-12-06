@@ -108,10 +108,22 @@ def load_comparison_models():
         state["xgboost_model"] = xgboost_model
 
 
+def preload_rag_resources():
+    """Warm up embedding model and ChromaDB collection at startup."""
+    try:
+        from app.rag import get_collection, load_embedding_model
+
+        load_embedding_model()
+        get_collection()
+    except Exception as exc:
+        print(f"Préchargement RAG ignoré au démarrage : {exc}")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     load_active_model()
     load_comparison_models()
+    preload_rag_resources()
     registered = False
     eureka_module = None
     eureka_url = os.getenv("EUREKA_URL")
