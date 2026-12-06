@@ -59,6 +59,21 @@ public class AIResult {
     @Column(name = "verification_status", length = 64)
     private String verificationStatus;
 
+    @Column(name = "noise_level", length = 32)
+    private String noiseLevel;
+
+    @Column(name = "explanation_mode", length = 64)
+    private String explanationMode;
+
+    @Column(name = "citations_json", columnDefinition = "TEXT")
+    private String citationsJson;
+
+    @Column(name = "references_json", columnDefinition = "TEXT")
+    private String referencesJson;
+
+    @Column(columnDefinition = "TEXT")
+    private String disclaimer;
+
     @Column(name = "validation_status", length = 32)
     private String validationStatus = "DRAFT";
 
@@ -256,5 +271,45 @@ public class AIResult {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getNoiseLevel() {
+        return noiseLevel;
+    }
+
+    public void setNoiseLevel(String noiseLevel) {
+        this.noiseLevel = noiseLevel;
+    }
+
+    public String getExplanationMode() {
+        return explanationMode;
+    }
+
+    public void setExplanationMode(String explanationMode) {
+        this.explanationMode = explanationMode;
+    }
+
+    public String getCitationsJson() {
+        return citationsJson;
+    }
+
+    public void setCitationsJson(String citationsJson) {
+        this.citationsJson = citationsJson;
+    }
+
+    public String getReferencesJson() {
+        return referencesJson;
+    }
+
+    public void setReferencesJson(String referencesJson) {
+        this.referencesJson = referencesJson;
+    }
+
+    public String getDisclaimer() {
+        return disclaimer;
+    }
+
+    public void setDisclaimer(String disclaimer) {
+        this.disclaimer = disclaimer;
     }
 }

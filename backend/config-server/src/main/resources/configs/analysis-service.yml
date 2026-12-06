@@ -23,4 +23,4 @@ spring:
             connect-timeout: 2000
             read-timeout: 5000
           ai-service:
-            read-timeout: 30000
+            read-timeout: 240000

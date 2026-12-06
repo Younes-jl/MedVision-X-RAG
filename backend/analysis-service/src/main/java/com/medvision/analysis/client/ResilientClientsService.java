@@ -1,7 +1,12 @@
 package com.medvision.analysis.client;
 
+import com.medvision.analysis.dto.AiExplainRequest;
+import com.medvision.analysis.dto.AiExplainResponse;
 import com.medvision.analysis.dto.AiPredictRequest;
 import com.medvision.analysis.dto.AiPredictResponse;
+import com.medvision.analysis.dto.AiReferenceDto;
+import com.medvision.analysis.dto.AiVerifyRequest;
+import com.medvision.analysis.dto.AiVerifyResponse;
 import com.medvision.analysis.dto.ExamSummaryDto;
 import com.medvision.analysis.dto.PatientSummaryDto;
 import com.medvision.analysis.exception.ResourceNotFoundException;
@@ -13,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -49,6 +55,45 @@ public class ResilientClientsService {
     @Retry(name = "aiService")
     public AiPredictResponse predictOrThrow(String imageBase64) {
         return aiInferenceClient.predict(new AiPredictRequest(imageBase64));
+    }
+
+    public Optional<AiExplainResponse> tryExplain(String prediction,
+                                                  double confidence,
+                                                  String heatmapRegion,
+                                                  String noiseLevel) {
+        try {
+            AiExplainRequest request = new AiExplainRequest(
+                    prediction,
+                    confidence,
+                    heatmapRegion != null ? heatmapRegion : "",
+                    (noiseLevel != null && !noiseLevel.isBlank()) ? noiseLevel : "none"
+            );
+            return Optional.ofNullable(aiInferenceClient.explain(request));
+        } catch (Exception ex) {
+            log.warn("Impossible de générer l'explication RAG/LLM pour {} : {}", prediction, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    public Optional<AiVerifyResponse> tryVerify(String explanation,
+                                                List<AiReferenceDto> references,
+                                                String prediction,
+                                                double confidence) {
+        if (explanation == null || explanation.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            AiVerifyRequest request = new AiVerifyRequest(
+                    explanation,
+                    references != null ? references : List.of(),
+                    prediction,
+                    confidence
+            );
+            return Optional.ofNullable(aiInferenceClient.verify(request));
+        } catch (Exception ex) {
+            log.warn("Impossible de vérifier l'explication NLI : {}", ex.getMessage());
+            return Optional.empty();
+        }
     }
 
     @CircuitBreaker(name = "examService", fallbackMethod = "onTryExamFallback")

@@ -16,7 +16,7 @@ spring:
             - id: analysis
               uri: lb://analysis-service
               predicates:
-                - Path=/api/exams/*/analyze,/api/results/**,/api/dashboard,/api/dashboard/**,/api/patients/*/results
+                - Path=/api/exams/*/analyze,/api/exams/*/results,/api/results/**,/api/dashboard,/api/dashboard/**,/api/patients/*/results
             - id: auth
               uri: lb://auth-service
               predicates:
