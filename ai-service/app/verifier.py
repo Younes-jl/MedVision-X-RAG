@@ -5,8 +5,6 @@ import re
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
-from app.rag import get_retriever, tokenize
-
 USE_NLI_MODEL = os.getenv("USE_NLI_MODEL", "false").lower() == "true"
 NLI_MODEL_NAME = os.getenv("NLI_MODEL_NAME", "cross-encoder/nli-deberta-v3-small")
 
@@ -41,9 +39,6 @@ def _split_claims(explanation: str) -> List[str]:
 
 def _build_reference_lookup(references: List) -> Dict[str, str]:
     lookup: Dict[str, str] = {}
-    retriever = get_retriever()
-    for doc in retriever.documents:
-        lookup[doc["id"]] = f"{doc['title']}. {doc['text']}"
 
     for item in references or []:
         if isinstance(item, dict):
@@ -56,6 +51,12 @@ def _build_reference_lookup(references: List) -> Dict[str, str]:
             idx = len(lookup) + 1
             lookup[f"REF{idx}"] = item.strip()
     return lookup
+
+
+def _tokenize(text: str) -> List[str]:
+    norm = unicodedata.normalize("NFKD", (text or "").lower())
+    ascii_text = "".join(ch for ch in norm if not unicodedata.combining(ch))
+    return re.findall(r"[a-z0-9]{2,}", ascii_text)
 
 
 def _ascii_lower(text: str) -> str:
@@ -100,8 +101,8 @@ def _numeric_contradiction(claim: str, prediction: str, confidence: float) -> Op
 
 
 def _lexical_support(claim: str, premise: str) -> float:
-    claim_tokens = set(tokenize(claim))
-    premise_tokens = set(tokenize(premise))
+    claim_tokens = set(_tokenize(claim))
+    premise_tokens = set(_tokenize(premise))
     if not claim_tokens or not premise_tokens:
         return 0.0
     # Ignore pure metadata tokens like numbers/model labels when evaluating domain overlap

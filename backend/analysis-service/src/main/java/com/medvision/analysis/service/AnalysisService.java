@@ -105,7 +105,12 @@ public class AnalysisService {
         Optional<AIResult> existingCompleted =
                 resultRepository.findFirstByExamIdAndStatusOrderByCreatedAtDescIdDesc(examId, "COMPLETED");
         if (existingCompleted.isPresent()) {
-            return new AnalysisRunOutcome(mapper.toResponse(existingCompleted.get()), true);
+            AIResult existing = existingCompleted.get();
+            if ((existing.getExplanation() == null || existing.getExplanation().isBlank())
+                    && !"PENDING".equalsIgnoreCase(existing.getExplanationMode())) {
+                return new AnalysisRunOutcome(retryExplanation(existing.getId()), true);
+            }
+            return new AnalysisRunOutcome(mapper.toResponse(existing), true);
         }
 
         ExamSummaryDto exam = clients.getExamOrThrow(examId);
@@ -199,6 +204,47 @@ public class AnalysisService {
         return resultRepository.findById(id)
                 .map(mapper::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Résultat d'analyse introuvable : " + id));
+    }
+
+    public ResultResponse retryExplanation(Long id) {
+        AIResult result = resultRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Résultat d'analyse introuvable : " + id));
+        if (!"COMPLETED".equalsIgnoreCase(result.getStatus())) {
+            throw new BadRequestException("Impossible de générer une explication RAG pour un résultat non terminé.");
+        }
+
+        persistenceService.markExplanationPending(result.getId());
+        AiPredictResponse prediction = new AiPredictResponse(
+                result.getPrediction(),
+                result.getConfidence(),
+                result.getModelName(),
+                result.getModelVersion(),
+                result.getStatus(),
+                result.getHeatmapBase64(),
+                result.getHeatmapRegion(),
+                result.getNoiseLevel(),
+                List.of()
+        );
+        if (asyncRagEnabled) {
+            asyncRagService.generateAndPersistExplanationAsync(result.getId(), prediction);
+        } else {
+            AiExplainResponse explainResponse = clients.tryExplain(
+                    prediction.prediction(),
+                    prediction.confidence(),
+                    prediction.heatmapRegion(),
+                    prediction.noiseLevel()
+            ).orElse(null);
+            AiVerifyResponse verifyResponse = (explainResponse != null && explainResponse.explanation() != null)
+                    ? clients.tryVerify(
+                            explainResponse.explanation(),
+                            explainResponse.references(),
+                            prediction.prediction(),
+                            prediction.confidence()
+                    ).orElse(null)
+                    : null;
+            persistenceService.updateExplanation(result.getId(), explainResponse, verifyResponse);
+        }
+        return findById(id);
     }
 
     @Transactional(readOnly = true)

@@ -58,6 +58,11 @@ public class AnalysisController {
         return ResponseEntity.ok(analysisService.findById(id));
     }
 
+    @PostMapping("/api/results/{id}/explain")
+    public ResponseEntity<ResultResponse> retryExplanation(@PathVariable Long id) {
+        return ResponseEntity.ok(analysisService.retryExplanation(id));
+    }
+
     @GetMapping("/api/results/{id}/details")
     public ResponseEntity<ResultDetailsResponse> findDetails(
             @PathVariable Long id,

@@ -112,6 +112,15 @@ public class AnalysisPersistenceService {
     }
 
     @Transactional
+    public void markExplanationPending(Long resultId) {
+        resultRepository.findById(resultId).ifPresent(result -> {
+            result.setExplanationMode("PENDING");
+            result.setVerificationStatus("PENDING");
+            resultRepository.save(result);
+        });
+    }
+
+    @Transactional
     public void updateExplanation(Long resultId,
                                   AiExplainResponse explainResponse,
                                   AiVerifyResponse verifyResponse) {

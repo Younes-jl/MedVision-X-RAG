@@ -8,6 +8,7 @@ import { ExamDetailPage } from './pages/ExamDetailPage';
 import { LoginPage } from './pages/LoginPage';
 import { PatientDetailPage } from './pages/PatientDetailPage';
 import { PatientPortalPage } from './pages/PatientPortalPage';
+import { PatientProfilePage } from './pages/PatientProfilePage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ResultDetailPage } from './pages/ResultDetailPage';
 import { ResultsPage } from './pages/ResultsPage';
@@ -25,6 +26,7 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route element={<ProtectedRoute patientOnly />}>
                   <Route path="/patient-portal" element={<PatientPortalPage />} />
+                  <Route path="/patient-profile" element={<PatientProfilePage />} />
                 </Route>
 
                 <Route element={<ProtectedRoute staffOnly />}>

@@ -8,6 +8,7 @@ import {
   Menu,
   Plus,
   ShieldCheck,
+  User,
   Users,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import { getRoleLabel } from '../utils/clinicalLabels';
 const ROUTE_TITLES = {
   '/': 'Tableau de bord clinique',
   '/patient-portal': 'Mon Espace Santé Patient',
+  '/patient-profile': 'Informations personnelles',
   '/patients': 'Dossiers Patients',
   '/results': 'Historique des examens',
   '/users': 'Gestion des comptes',
@@ -45,7 +47,10 @@ export function Layout() {
   }
 
   const clinicalNav = isPatient
-    ? [{ to: '/patient-portal', label: 'Mon Espace Santé', icon: HeartPulse, end: true }]
+    ? [
+        { to: '/patient-portal', label: 'Mon Espace Santé', icon: HeartPulse, end: true },
+        { to: '/patient-profile', label: 'Informations personnelles', icon: User },
+      ]
     : [
         { to: '/', label: 'Tableau de bord', icon: Activity, end: true },
         { to: '/patients', label: 'Patients', icon: Users },

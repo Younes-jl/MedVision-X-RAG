@@ -12,6 +12,7 @@ import {
   Save,
   Sparkles,
   Stethoscope,
+  Trash2,
   Upload,
   UserPlus,
   X,
@@ -67,6 +68,7 @@ export function PatientDetailPage() {
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [creating, setCreating] = useState(false);
   const [analyzingExamId, setAnalyzingExamId] = useState(null);
+  const [deletingExamId, setDeletingExamId] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -209,6 +211,29 @@ export function PatientDetailPage() {
       });
     } finally {
       setCreatingAccount(false);
+    }
+  }
+
+  async function handleDeleteExam(examId) {
+    if (!window.confirm(`Supprimer définitivement l'examen #${examId} ?`)) {
+      return;
+    }
+    setDeletingExamId(examId);
+    setError('');
+    try {
+      await apiClient.delete(`/api/exams/${examId}`);
+      setExams((prev) => prev.filter((item) => item.id !== examId));
+      showToast({
+        title: `Examen #${examId} supprimé`,
+        message: 'L’examen a été retiré du dossier patient.',
+        variant: 'success',
+      });
+    } catch (err) {
+      const msg = getApiErrorMessage(err, 'Impossible de supprimer cet examen');
+      setError(msg);
+      showToast({ title: 'Suppression impossible', message: msg, variant: 'error' });
+    } finally {
+      setDeletingExamId(null);
     }
   }
 
@@ -511,6 +536,20 @@ export function PatientDetailPage() {
                         >
                           Ouvrir l'examen <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
+                        <button
+                          type="button"
+                          disabled={deletingExamId === ex.id}
+                          onClick={() => handleDeleteExam(ex.id)}
+                          title={`Supprimer l'examen #${ex.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-rose-600 border border-rose-200 shadow-sm hover:bg-rose-50 disabled:opacity-50 transition-colors"
+                        >
+                          {deletingExamId === ex.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          Supprimer
+                        </button>
                       </div>
                     </div>
                   );
