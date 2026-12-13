@@ -67,7 +67,7 @@ export function Layout() {
       ? 'Examen Thoracique'
       : location.pathname.startsWith('/results/')
       ? 'Compte-rendu d’examen'
-      : 'MedVision X-RAG');
+      : 'MedVision');
 
   const todayLabel = new Intl.DateTimeFormat('fr-FR', {
     weekday: 'short',
@@ -101,7 +101,7 @@ export function Layout() {
             </div>
             <div>
               <div className="font-bold tracking-tight text-white text-base leading-tight">
-                MedVision <span className="text-medical-300 font-semibold">X-RAG</span>
+                MedVision
               </div>
               <div className="text-[11px] font-medium text-slate-300/70 tracking-wide">
                 Imagerie &amp; Aide Clinique

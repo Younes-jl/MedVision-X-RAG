@@ -253,6 +253,8 @@ services:
       CNN_MODEL_PATH: ${CNN_MODEL_PATH:-/srv/legacy-models/best_model.pth}
       VIT_MODEL_PATH: ${VIT_MODEL_PATH:-/srv/vit-models/vit_best_model.pth}
       XGBOOST_MODEL_PATH: ${XGBOOST_MODEL_PATH:-/srv/xgboost-models/xgboost_model.json}
+      DENSENET121_MODEL_PATH: ${DENSENET121_MODEL_PATH:-/srv/densenet-models/densenet121_best_model.pth}
+      RESNET50_MODEL_PATH: ${RESNET50_MODEL_PATH:-/srv/resnet-models/resnet50_best_model.pth}
       LLM_PROVIDER: openai
       LLM_API_KEY: ollama
       LLM_BASE_URL: http://ollama:11434/v1
@@ -262,6 +264,8 @@ services:
       - ./ai/artifacts/cnn:/srv/legacy-models:ro
       - ./ai/artifacts/vit:/srv/vit-models:ro
       - ./ai/artifacts/XgBoost:/srv/xgboost-models:ro
+      - ./ai/artifacts/densenet:/srv/densenet-models:ro
+      - ./ai/artifacts/ResNet:/srv/resnet-models:ro
       - ./ai/src/rag/vectorstore/chroma_db:/srv/rag/vectorstore/chroma_db
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/ai/health"]
