@@ -4,6 +4,7 @@ import base64
 import io
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -33,6 +34,8 @@ class TestAiServiceApi(unittest.TestCase):
         ai_main.state["comparison_cnn"] = None
         ai_main.state["comparison_vit"] = None
         ai_main.state["xgboost_model"] = None
+        ai_main.state["densenet121_model"] = None
+        ai_main.state["resnet50_model"] = None
         ai_main.state["info"] = {}
 
     def test_health_responds_when_model_not_loaded(self):
@@ -79,6 +82,8 @@ class TestAiServiceApi(unittest.TestCase):
                 {"modelName": "CNN", "prediction": "PNEUMONIA", "confidence": 0.9123, "status": "COMPLETED", "message": None},
                 {"modelName": "ViT", "prediction": None, "confidence": None, "status": "UNAVAILABLE", "message": "Poids ViT entraînés indisponibles."},
                 {"modelName": "XGBoost", "prediction": "NORMAL", "confidence": 0.812, "status": "COMPLETED", "message": None},
+                {"modelName": "DenseNet121", "prediction": None, "confidence": None, "status": "UNAVAILABLE", "message": "Poids DenseNet121 indisponibles."},
+                {"modelName": "ResNet50", "prediction": None, "confidence": None, "status": "UNAVAILABLE", "message": "Poids ResNet50 indisponibles."},
             ],
         }
         with patch("app.main.predict_pil", return_value=mocked_result):
@@ -88,7 +93,7 @@ class TestAiServiceApi(unittest.TestCase):
         self.assertEqual(data["prediction"], "PNEUMONIA")
         self.assertEqual(data["status"], "COMPLETED")
         self.assertEqual(data["modelVersion"], "1.0")
-        self.assertEqual(len(data["modelEvaluations"]), 3)
+        self.assertEqual(len(data["modelEvaluations"]), 5)
         self.assertEqual(data["modelEvaluations"][1]["status"], "UNAVAILABLE")
 
     def test_comparison_returns_vit_prediction_when_model_is_loaded(self):
@@ -117,7 +122,10 @@ class TestAiServiceApi(unittest.TestCase):
                     {"prediction": "PNEUMONIA", "confidence": 0.7685},
                 )
 
-        self.assertEqual([item["modelName"] for item in evaluations], ["CNN", "ViT", "XGBoost"])
+        self.assertEqual(
+            [item["modelName"] for item in evaluations],
+            ["CNN", "ViT", "XGBoost", "DenseNet121", "ResNet50"],
+        )
         self.assertEqual(evaluations[0]["prediction"], "PNEUMONIA")
         self.assertEqual(evaluations[0]["status"], "COMPLETED")
         self.assertEqual(evaluations[1]["prediction"], "NORMAL")
@@ -125,6 +133,113 @@ class TestAiServiceApi(unittest.TestCase):
         self.assertEqual(evaluations[1]["status"], "COMPLETED")
         self.assertEqual(evaluations[2]["prediction"], "PNEUMONIA")
         self.assertAlmostEqual(evaluations[2]["confidence"], 0.9, places=4)
+        self.assertEqual(evaluations[3]["status"], "UNAVAILABLE")
+        self.assertEqual(evaluations[4]["status"], "UNAVAILABLE")
+
+    def test_comparison_evaluates_loaded_densenet_and_resnet_models(self):
+        ai_main.state["densenet121_model"] = object()
+        ai_main.state["resnet50_model"] = object()
+        image = Image.new("RGB", (64, 64), color=(120, 120, 120))
+        result = {"prediction": "NORMAL", "confidence": 0.84}
+
+        with patch.object(ai_main, "_predict_torch_model", return_value=result) as predict:
+            evaluations = ai_main._build_model_evaluations(image, None, {})
+
+        self.assertEqual(evaluations[3]["modelName"], "DenseNet121")
+        self.assertEqual(evaluations[3]["status"], "COMPLETED")
+        self.assertEqual(evaluations[3]["prediction"], "NORMAL")
+        self.assertEqual(evaluations[4]["modelName"], "ResNet50")
+        self.assertEqual(evaluations[4]["status"], "COMPLETED")
+        self.assertEqual(evaluations[4]["confidence"], 0.84)
+        self.assertEqual(predict.call_count, 2)
+
+    def test_load_comparison_models_loads_configured_densenet_and_resnet(self):
+        checkpoints = {"densenet.pth", "resnet.pth"}
+        ai_main.state["densenet121_model"] = object()
+        ai_main.state["resnet50_model"] = object()
+
+        with patch.object(ai_main, "TORCH_AVAILABLE", True), patch.object(
+            ai_main, "MODEL_NAME", "other"
+        ), patch.object(ai_main, "DENSENET121_MODEL_PATH", "densenet.pth"), patch.object(
+            ai_main, "RESNET50_MODEL_PATH", "resnet.pth"
+        ), patch.object(
+            ai_main, "resolve_model_path", return_value=None
+        ), patch.object(
+            ai_main, "build_model", side_effect=["densenet", "resnet"]
+        ), patch.object(
+            ai_main, "load_checkpoint", side_effect=["loaded-densenet", "loaded-resnet"]
+        ), patch.object(
+            ai_main.os.path, "isfile", side_effect=lambda path: path in checkpoints
+        ):
+            ai_main.load_comparison_models()
+
+        self.assertEqual(ai_main.state["densenet121_model"], "loaded-densenet")
+        self.assertEqual(ai_main.state["resnet50_model"], "loaded-resnet")
+
+    def test_load_comparison_models_survives_densenet_load_failure(self):
+        checkpoints = {"densenet.pth", "resnet.pth"}
+
+        with patch.object(ai_main, "TORCH_AVAILABLE", True), patch.object(
+            ai_main, "MODEL_NAME", "other"
+        ), patch.object(ai_main, "DENSENET121_MODEL_PATH", "densenet.pth"), patch.object(
+            ai_main, "RESNET50_MODEL_PATH", "resnet.pth"
+        ), patch.object(
+            ai_main, "resolve_model_path", return_value=None
+        ), patch.object(
+            ai_main, "build_model", side_effect=["densenet", "resnet"]
+        ), patch.object(
+            ai_main,
+            "load_checkpoint",
+            side_effect=[RuntimeError("corrupt checkpoint"), "loaded-resnet"],
+        ), patch.object(
+            ai_main.os.path, "isfile", side_effect=lambda path: path in checkpoints
+        ):
+            ai_main.load_comparison_models()
+
+        self.assertIsNone(ai_main.state["densenet121_model"])
+        self.assertEqual(ai_main.state["resnet50_model"], "loaded-resnet")
+
+    def test_comparison_survives_densenet_inference_error(self):
+        ai_main.state["densenet121_model"] = object()
+        ai_main.state["resnet50_model"] = object()
+        image = Image.new("RGB", (64, 64), color=(120, 120, 120))
+
+        with patch.object(
+            ai_main,
+            "_predict_torch_model",
+            side_effect=[RuntimeError("oom"), {"prediction": "PNEUMONIA", "confidence": 0.91}],
+        ):
+            evaluations = ai_main._build_model_evaluations(image, None, {})
+
+        self.assertEqual(evaluations[3]["modelName"], "DenseNet121")
+        self.assertEqual(evaluations[3]["status"], "UNAVAILABLE")
+        self.assertIn("Erreur d'inférence DenseNet121", evaluations[3]["message"])
+        self.assertEqual(evaluations[4]["modelName"], "ResNet50")
+        self.assertEqual(evaluations[4]["status"], "COMPLETED")
+        self.assertEqual(evaluations[4]["prediction"], "PNEUMONIA")
+
+    def test_resolve_model_path_finds_nested_best_model_checkpoint(self):
+        with tempfile.TemporaryDirectory() as model_dir:
+            checkpoint = (
+                Path(model_dir)
+                / "densenet121"
+                / "densenet121_best_model.pth"
+            )
+            checkpoint.parent.mkdir()
+            checkpoint.touch()
+
+            self.assertEqual(
+                ai_main.resolve_model_path(model_dir, "densenet121"),
+                checkpoint,
+            )
+
+    @unittest.skipUnless(ai_main.TORCH_AVAILABLE, "PyTorch is not installed")
+    def test_build_model_supports_densenet121_and_resnet50(self):
+        densenet_model = ai_main.build_model("densenet121")
+        resnet_model = ai_main.build_model("resnet50")
+
+        self.assertEqual(densenet_model.classifier.out_features, 2)
+        self.assertEqual(resnet_model.fc.out_features, 2)
 
     def test_lifespan_startup_and_real_xray_decode(self):
         with TestClient(ai_main.app) as lifespan_client:

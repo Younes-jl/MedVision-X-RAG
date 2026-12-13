@@ -46,7 +46,7 @@ public class ReportPdfService {
             Font labelFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, new Color(51, 65, 85));
             Font bodyFont = FontFactory.getFont(FontFactory.HELVETICA, 10, new Color(30, 41, 59));
 
-            Paragraph header = new Paragraph("MEDVISION X-RAG — COMPTE-RENDU RADIOLOGIQUE IA", titleFont);
+            Paragraph header = new Paragraph("MEDVISION — COMPTE-RENDU RADIOLOGIQUE IA", titleFont);
             header.setSpacingAfter(4f);
             doc.add(header);
 
@@ -150,7 +150,7 @@ public class ReportPdfService {
             doc.add(valBody);
 
             Paragraph disclaimer = new Paragraph(
-                    "AVERTISSEMENT : Document généré par le prototype académique MedVision X-RAG (EMSI). "
+                    "AVERTISSEMENT : Document généré par le prototype académique MedVision (EMSI). "
                             + "L'intelligence artificielle constitue une aide à l'interprétation et ne remplace en aucun cas le diagnostic d'un médecin qualifié.",
                     subtitleFont);
             doc.add(disclaimer);

@@ -92,6 +92,14 @@ def build_model(name: str):
         model = models.resnet18(weights=None)
         model.fc = nn.Linear(model.fc.in_features, 2)
         return model
+    if name == "densenet121":
+        model = models.densenet121(weights=None)
+        model.classifier = nn.Linear(model.classifier.in_features, 2)
+        return model
+    if name == "resnet50":
+        model = models.resnet50(weights=None)
+        model.fc = nn.Linear(model.fc.in_features, 2)
+        return model
     if name == "cnn":
         return SimpleCNN()
     if name == "legacy_cnn":
@@ -119,6 +127,9 @@ def resolve_model_path(model_dir: str, model_name: str) -> Optional[Path]:
     candidates = [
         base / f"{model_name}_seed42.pt",
         base / f"{model_name}.pt",
+        base / f"{model_name}_best_model.pth",
+        base / model_name / f"{model_name}_best_model.pth",
+        base / f"{model_name}.pth",
     ]
     if model_name == "legacy_cnn":
         candidates.extend([base / "best_model.pth", base / "cnn_best_model.pth"])

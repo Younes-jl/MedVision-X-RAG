@@ -46,7 +46,7 @@ public class NotificationListener {
         String subject;
         if (isPublishedReport) {
             subject = String.format(Locale.ROOT,
-                    "[MedVision X-RAG] Votre compte-rendu d'analyse #%d est disponible (%s)",
+                    "[MedVision] Votre compte-rendu d'analyse #%d est disponible (%s)",
                     event.resultId(),
                     event.patientCode() != null ? event.patientCode() : "#" + event.patientId());
         } else {
@@ -92,7 +92,7 @@ public class NotificationListener {
                 """
                 Bonjour %s,
 
-                Votre compte-rendu d'imagerie thoracique (Résultat #%d · Examen #%d) a été validé et publié par votre médecin sur votre Espace Patient MedVision X-RAG.
+                Votre compte-rendu d'imagerie thoracique (Résultat #%d · Examen #%d) a été validé et publié par votre médecin sur votre Espace Patient MedVision.
 
                 - Dossier Patient : %s
                 - Résultat IA     : %s (Confiance : %.2f %%)

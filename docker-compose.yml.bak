@@ -1,0 +1,319 @@
+x-spring-common: &spring-common
+  CONFIG_SERVER_URL: http://config-server:8888
+  EUREKA_URL: http://eureka-server:8761/eureka
+
+services:
+  postgres-auth:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-auth_pw}
+    volumes: ["auth_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth -d auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-patient:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: patient_db
+      POSTGRES_USER: patient
+      POSTGRES_PASSWORD: ${PATIENT_DB_PASSWORD:-patient_pw}
+    volumes: ["patient_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U patient -d patient_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-exam:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: exam_db
+      POSTGRES_USER: exam
+      POSTGRES_PASSWORD: ${EXAM_DB_PASSWORD:-exam_pw}
+    volumes: ["exam_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exam -d exam_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-analysis:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: analysis_db
+      POSTGRES_USER: analysis
+      POSTGRES_PASSWORD: ${ANALYSIS_DB_PASSWORD:-analysis_pw}
+    volumes: ["analysis_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analysis -d analysis_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBIT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:-guest}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit
+
+  config-server:
+    build: ./backend/config-server
+    restart: unless-stopped
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8888/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 10
+
+  eureka-server:
+    build: ./backend/eureka-server
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 10
+
+  auth-service:
+    build: ./backend/auth-service
+    restart: unless-stopped
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    # Pas de ports exposés en production — tout passe par la gateway
+    environment:
+      <<: *spring-common
+      DB_HOST: postgres-auth
+      DB_PORT: 5432
+      DB_USER: auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_pw}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret-change-me}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  patient-service:
+    build: ./backend/patient-service
+    restart: unless-stopped
+    depends_on:
+      postgres-patient:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    # Pas de ports exposés en production
+    environment:
+      <<: *spring-common
+      DB_HOST: postgres-patient
+      DB_PORT: 5432
+      DB_USER: patient
+      DB_PASSWORD: ${PATIENT_DB_PASSWORD:-patient_pw}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  exam-service:
+    build: ./backend/exam-service
+    restart: unless-stopped
+    depends_on:
+      postgres-exam:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    # Pas de ports exposés en production
+    environment:
+      <<: *spring-common
+      DB_HOST: postgres-exam
+      DB_PORT: 5432
+      DB_USER: exam
+      DB_PASSWORD: ${EXAM_DB_PASSWORD:-exam_pw}
+      IMAGE_DIR: /data/images
+    volumes:
+      - exam_images:/data/images
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  analysis-service:
+    build: ./backend/analysis-service
+    restart: unless-stopped
+    depends_on:
+      postgres-analysis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    # Pas de ports exposés en production
+    environment:
+      <<: *spring-common
+      DB_HOST: postgres-analysis
+      DB_PORT: 5432
+      DB_USER: analysis
+      DB_PASSWORD: ${ANALYSIS_DB_PASSWORD:-analysis_pw}
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: ${RABBIT_USER:-guest}
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:-guest}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  notification-service:
+    build: ./backend/notification-service
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    # Pas de ports exposés en production
+    environment:
+      <<: *spring-common
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: ${RABBIT_USER:-guest}
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:-guest}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: medvision-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  ai-service:
+    build: ./ai-service
+    restart: unless-stopped
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    # Pas de ports exposés en production
+    environment:
+      PORT: 8000
+      HOST_NAME: ai-service
+      EUREKA_URL: http://eureka-server:8761/eureka
+      MODEL_NAME: ${MODEL_NAME:-legacy_cnn}
+      MODEL_DIR: ${MODEL_DIR:-/srv/legacy-models}
+      CNN_MODEL_PATH: ${CNN_MODEL_PATH:-/srv/legacy-models/best_model.pth}
+      VIT_MODEL_PATH: ${VIT_MODEL_PATH:-/srv/vit-models/vit_best_model.pth}
+      XGBOOST_MODEL_PATH: ${XGBOOST_MODEL_PATH:-/srv/xgboost-models/xgboost_model.json}
+      LLM_PROVIDER: openai
+      LLM_API_KEY: ollama
+      LLM_BASE_URL: http://ollama:11434/v1
+      LLM_MODEL: llama3.2
+    volumes:
+      - ./ai-service/models:/srv/models:ro
+      - ./ai/artifacts/cnn:/srv/legacy-models:ro
+      - ./ai/artifacts/vit:/srv/vit-models:ro
+      - ./ai/artifacts/XgBoost:/srv/xgboost-models:ro
+      - ./ai/src/rag/vectorstore/chroma_db:/srv/rag/vectorstore/chroma_db
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/ai/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  api-gateway:
+    build: ./backend/api-gateway
+    restart: unless-stopped
+    depends_on:
+      config-server:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      patient-service:
+        condition: service_healthy
+      exam-service:
+        condition: service_healthy
+      analysis-service:
+        condition: service_healthy
+    # Pas de ports exposés en production — le frontend proxy vers la gateway
+    environment:
+      <<: *spring-common
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret-change-me}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 35s
+      retries: 10
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    ports: ["127.0.0.1:8088:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  auth_data:
+  patient_data:
+  exam_data:
+  analysis_data:
+  exam_images:
+  ollama_data:

@@ -28,6 +28,14 @@ MODEL_DIR = os.getenv("MODEL_DIR", "models")
 CNN_MODEL_PATH = os.getenv("CNN_MODEL_PATH", "")
 VIT_MODEL_PATH = os.getenv("VIT_MODEL_PATH", os.path.join(MODEL_DIR, "vit_best_model.pth"))
 XGBOOST_MODEL_PATH = os.getenv("XGBOOST_MODEL_PATH", "")
+DENSENET121_MODEL_PATH = os.getenv(
+    "DENSENET121_MODEL_PATH",
+    os.path.join(MODEL_DIR, "densenet", "densenet121_best_model.pth"),
+)
+RESNET50_MODEL_PATH = os.getenv(
+    "RESNET50_MODEL_PATH",
+    os.path.join(MODEL_DIR, "resnet", "resnet50_best_model.pth"),
+)
 XGBOOST_THRESHOLD = float(os.getenv("XGBOOST_THRESHOLD", "0.79"))
 ENABLE_GRADCAM = os.getenv("ENABLE_GRADCAM", "true").lower() == "true"
 CLASSES = ["NORMAL", "PNEUMONIA"]
@@ -37,6 +45,8 @@ state = {
     "comparison_cnn": None,
     "comparison_vit": None,
     "xgboost_model": None,
+    "densenet121_model": None,
+    "resnet50_model": None,
     "info": {},
     "count": 0,
     "ms": 0.0,
@@ -85,6 +95,8 @@ def load_comparison_models():
     state["comparison_cnn"] = None
     state["comparison_vit"] = None
     state["xgboost_model"] = None
+    state["densenet121_model"] = None
+    state["resnet50_model"] = None
 
     if MODEL_NAME in ("cnn", "legacy_cnn") and state["model"] is not None:
         state["comparison_cnn"] = state["model"]
@@ -106,6 +118,28 @@ def load_comparison_models():
         xgboost_model = xgboost.XGBClassifier()
         xgboost_model.load_model(XGBOOST_MODEL_PATH)
         state["xgboost_model"] = xgboost_model
+
+    if TORCH_AVAILABLE and os.path.isfile(DENSENET121_MODEL_PATH):
+        try:
+            densenet_model = build_model("densenet121")
+            state["densenet121_model"] = load_checkpoint(
+                densenet_model, DENSENET121_MODEL_PATH, device="cpu"
+            )
+            print("DenseNet121 chargé avec succès.")
+        except Exception as exc:
+            state["densenet121_model"] = None
+            print(f"Impossible de charger DenseNet121 : {exc}")
+
+    if TORCH_AVAILABLE and os.path.isfile(RESNET50_MODEL_PATH):
+        try:
+            resnet_model = build_model("resnet50")
+            state["resnet50_model"] = load_checkpoint(
+                resnet_model, RESNET50_MODEL_PATH, device="cpu"
+            )
+            print("ResNet50 chargé avec succès.")
+        except Exception as exc:
+            state["resnet50_model"] = None
+            print(f"Impossible de charger ResNet50 : {exc}")
 
 
 def preload_rag_resources():
@@ -266,6 +300,62 @@ def _build_model_evaluations(img, tensor, primary_result):
             "status": "COMPLETED",
             "message": None,
         })
+
+    densenet_model = state["densenet121_model"]
+    if densenet_model is None:
+        evaluations.append({
+            "modelName": "DenseNet121",
+            "prediction": None,
+            "confidence": None,
+            "status": "UNAVAILABLE",
+            "message": "Poids DenseNet121 indisponibles.",
+        })
+    else:
+        try:
+            densenet_result = _predict_torch_model(densenet_model, tensor)
+            evaluations.append({
+                "modelName": "DenseNet121",
+                "prediction": densenet_result["prediction"],
+                "confidence": densenet_result["confidence"],
+                "status": "COMPLETED",
+                "message": None,
+            })
+        except Exception as exc:
+            evaluations.append({
+                "modelName": "DenseNet121",
+                "prediction": None,
+                "confidence": None,
+                "status": "UNAVAILABLE",
+                "message": f"Erreur d'inférence DenseNet121 : {exc}",
+            })
+
+    resnet_model = state["resnet50_model"]
+    if resnet_model is None:
+        evaluations.append({
+            "modelName": "ResNet50",
+            "prediction": None,
+            "confidence": None,
+            "status": "UNAVAILABLE",
+            "message": "Poids ResNet50 indisponibles.",
+        })
+    else:
+        try:
+            resnet_result = _predict_torch_model(resnet_model, tensor)
+            evaluations.append({
+                "modelName": "ResNet50",
+                "prediction": resnet_result["prediction"],
+                "confidence": resnet_result["confidence"],
+                "status": "COMPLETED",
+                "message": None,
+            })
+        except Exception as exc:
+            evaluations.append({
+                "modelName": "ResNet50",
+                "prediction": None,
+                "confidence": None,
+                "status": "UNAVAILABLE",
+                "message": f"Erreur d'inférence ResNet50 : {exc}",
+            })
 
     return evaluations
 

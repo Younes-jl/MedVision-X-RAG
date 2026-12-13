@@ -46,7 +46,7 @@ export function LoginPage() {
             <HeartPulse className="h-6 w-6 text-teal-100" />
           </div>
           <div>
-            <p className="text-lg font-bold tracking-tight">MedVision X-RAG</p>
+            <p className="text-lg font-bold tracking-tight">MedVision</p>
             <p className="text-xs font-medium text-teal-100/75">Votre espace de santé</p>
           </div>
         </div>
@@ -98,7 +98,7 @@ export function LoginPage() {
               <HeartPulse className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-lg font-bold tracking-tight text-slate-900">MedVision X-RAG</p>
+              <p className="text-lg font-bold tracking-tight text-slate-900">MedVision</p>
               <p className="text-xs text-slate-500">Votre espace de santé</p>
             </div>
           </div>
@@ -178,7 +178,7 @@ export function LoginPage() {
             </form>
 
             <div className="mt-7 border-t border-slate-100 pt-5 text-center text-xs leading-5 text-slate-500">
-              Accès réservé aux comptes MedVision X-RAG.
+              Accès réservé aux comptes MedVision.
             </div>
           </div>
         </div>

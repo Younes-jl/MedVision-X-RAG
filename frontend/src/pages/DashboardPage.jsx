@@ -156,7 +156,7 @@ export function DashboardPage() {
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-teal-100">
               <Sparkles className="h-3.5 w-3.5 text-teal-200" />
-              Pilotage clinique &amp; explicabilité X-RAG
+              Pilotage clinique &amp; explicabilité IA
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               Bonjour, {user?.fullName || user?.username}
