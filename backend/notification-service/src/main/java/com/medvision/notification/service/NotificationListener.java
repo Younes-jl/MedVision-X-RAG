@@ -2,6 +2,7 @@ package com.medvision.notification.service;
 
 import com.medvision.notification.dto.AnalysisCompletedEvent;
 import com.medvision.notification.dto.NotificationRecord;
+import com.medvision.notification.dto.PatientAccountCreatedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -82,6 +83,70 @@ public class NotificationListener {
                 deliveryStatus,
                 Instant.now()
         ));
+    }
+
+    @RabbitListener(queues = "${app.rabbitmq.patient-account-queue:medvision.patient-account.queue}")
+    public void onPatientAccountCreated(PatientAccountCreatedEvent event) {
+        if (event.email() == null || event.email().isBlank()) {
+            log.warn("Email manquant pour l'envoi des identifiants du compte patient {}", event.username());
+            return;
+        }
+
+        String recipient = event.email().trim();
+        String subject = "[MedVision] Vos identifiants d'accès à l'Espace Patient";
+        String body = buildPatientCredentialsBody(event);
+
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(fromAddress);
+        message.setTo(recipient);
+        message.setSubject(subject);
+        message.setText(body);
+
+        String deliveryStatus = "SENT";
+        try {
+            mailSender.send(message);
+        } catch (MailException ex) {
+            deliveryStatus = "FAILED";
+            log.warn("Échec d'envoi des identifiants par email vers {} pour le patient {} : {}",
+                    recipient, event.username(), ex.getMessage());
+        }
+
+        logService.record(new NotificationRecord(
+                null,
+                null,
+                recipient,
+                subject,
+                "PATIENT_ACCOUNT_CREATED",
+                deliveryStatus,
+                Instant.now()
+        ));
+    }
+
+    private String buildPatientCredentialsBody(PatientAccountCreatedEvent event) {
+        String name = (event.fullName() != null && !event.fullName().isBlank())
+                ? event.fullName().trim()
+                : "Patient";
+        return String.format(Locale.ROOT,
+                """
+                Bonjour %s,
+
+                Votre médecin a créé votre compte d'accès à l'Espace Patient MedVision.
+                Voici vos identifiants de connexion :
+
+                - Identifiant : %s
+                - Mot de passe provisoire : %s
+                - Email associé : %s
+
+                Vous pouvez dès maintenant vous connecter à votre Espace Patient pour consulter vos examens et comptes-rendus médicaux.
+                Par mesure de sécurité, conservez ces identifiants de manière confidentielle.
+
+                Prototype académique de recherche (EMSI) — ne remplace pas une consultation physique.
+                """,
+                name,
+                event.username(),
+                event.password(),
+                event.email().trim()
+        );
     }
 
     private String buildPublishedReportBody(AnalysisCompletedEvent event) {

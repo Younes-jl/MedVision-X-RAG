@@ -10,3 +10,6 @@ jwt:
 
 app:
   admin-password: ${ADMIN_PASSWORD:admin123}
+  rabbitmq:
+    exchange: ${RABBIT_EXCHANGE:medvision.events}
+    patient-account-routing-key: ${RABBIT_PATIENT_ACCOUNT_ROUTING_KEY:patient.account.created}

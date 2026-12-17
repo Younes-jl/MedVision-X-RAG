@@ -1,6 +1,7 @@
 package com.medvision.notification;
 
 import com.medvision.notification.dto.AnalysisCompletedEvent;
+import com.medvision.notification.dto.PatientAccountCreatedEvent;
 import com.medvision.notification.service.NotificationListener;
 import com.medvision.notification.service.NotificationLogService;
 import org.junit.jupiter.api.BeforeEach;
@@ -139,5 +140,33 @@ class NotificationListenerTest {
         assertThat(sent.getTo()).containsExactly("omar@medvision.local");
         assertThat(sent.getSubject()).contains("Votre compte-rendu d'analyse #77 est disponible");
         assertThat(sent.getText()).contains("Radiographie satisfaisante sans anomalie évolutive.");
+    }
+
+    @Test
+    void patientAccountCreatedEventSendsCredentialsToPatientEmail() throws Exception {
+        doNothing().when(mailSender).send(any(SimpleMailMessage.class));
+
+        listener.onPatientAccountCreated(new PatientAccountCreatedEvent(
+                15L, 42L, "patient.karim", "TempPass123",
+                "Karim Idrissi", "karim@exemple.fr", Instant.now()
+        ));
+
+        ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(captor.capture());
+
+        SimpleMailMessage sent = captor.getValue();
+        assertThat(sent.getTo()).containsExactly("karim@exemple.fr");
+        assertThat(sent.getSubject()).contains("identifiants");
+        assertThat(sent.getText())
+                .contains("Karim Idrissi")
+                .contains("patient.karim")
+                .contains("TempPass123")
+                .contains("karim@exemple.fr");
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].recipient").value("karim@exemple.fr"))
+                .andExpect(jsonPath("$[0].prediction").value("PATIENT_ACCOUNT_CREATED"))
+                .andExpect(jsonPath("$[0].status").value("SENT"));
     }
 }
