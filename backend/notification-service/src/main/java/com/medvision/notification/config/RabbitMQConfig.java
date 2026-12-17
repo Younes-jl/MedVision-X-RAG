@@ -35,6 +35,20 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Queue patientAccountQueue(
+            @Value("${app.rabbitmq.patient-account-queue:medvision.patient-account.queue}") String queueName) {
+        return new Queue(queueName, true);
+    }
+
+    @Bean
+    public Binding patientAccountBinding(
+            Queue patientAccountQueue,
+            TopicExchange medvisionExchange,
+            @Value("${app.rabbitmq.patient-account-routing-key:patient.account.created}") String routingKey) {
+        return BindingBuilder.bind(patientAccountQueue).to(medvisionExchange).with(routingKey);
+    }
+
+    @Bean
     public MessageConverter jacksonMessageConverter() {
         Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
         DefaultJackson2JavaTypeMapper typeMapper = new DefaultJackson2JavaTypeMapper();

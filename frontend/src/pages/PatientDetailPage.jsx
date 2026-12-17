@@ -199,7 +199,7 @@ export function PatientDetailPage() {
       });
       showToast({
         title: 'Accès Espace Patient créé',
-        message: 'Le compte patient est prêt.',
+        message: `Le compte patient est prêt et ses identifiants ont été envoyés à ${accountForm.email}.`,
         variant: 'success',
       });
       setShowAccountModal(false);

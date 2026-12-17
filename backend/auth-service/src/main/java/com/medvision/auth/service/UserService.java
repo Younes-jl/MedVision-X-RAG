@@ -1,5 +1,6 @@
 package com.medvision.auth.service;
 
+import com.medvision.auth.dto.PatientAccountCreatedEvent;
 import com.medvision.auth.dto.PatientAccountRequest;
 import com.medvision.auth.dto.UserRequest;
 import com.medvision.auth.dto.UserResponse;
@@ -10,24 +11,48 @@ import com.medvision.auth.exception.ConflictException;
 import com.medvision.auth.exception.UserNotFoundException;
 import com.medvision.auth.mapper.UserMapper;
 import com.medvision.auth.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
 @Service
 public class UserService {
 
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
     private final UserRepository repository;
     private final PasswordEncoder passwordEncoder;
     private final UserMapper mapper;
+    private final RabbitTemplate rabbitTemplate;
+    private final String exchange;
+    private final String patientAccountRoutingKey;
 
     public UserService(UserRepository repository, PasswordEncoder passwordEncoder, UserMapper mapper) {
+        this(repository, passwordEncoder, mapper, null, "medvision.events", "patient.account.created");
+    }
+
+    @Autowired
+    public UserService(UserRepository repository,
+                       PasswordEncoder passwordEncoder,
+                       UserMapper mapper,
+                       RabbitTemplate rabbitTemplate,
+                       @Value("${app.rabbitmq.exchange:medvision.events}") String exchange,
+                       @Value("${app.rabbitmq.patient-account-routing-key:patient.account.created}") String patientAccountRoutingKey) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.mapper = mapper;
+        this.rabbitTemplate = rabbitTemplate;
+        this.exchange = exchange;
+        this.patientAccountRoutingKey = patientAccountRoutingKey;
     }
 
     @Transactional(readOnly = true)
@@ -71,7 +96,7 @@ public class UserService {
 
     @Transactional
     public UserResponse createPatientAccount(PatientAccountRequest request) {
-        return create(new UserRequest(
+        UserResponse created = create(new UserRequest(
                 request.username(),
                 request.password(),
                 request.fullName(),
@@ -79,6 +104,30 @@ public class UserService {
                 Role.PATIENT,
                 request.patientId()
         ));
+
+        publishPatientAccountCreated(created, request.password());
+        return created;
+    }
+
+    private void publishPatientAccountCreated(UserResponse created, String rawPassword) {
+        if (rabbitTemplate == null) {
+            return;
+        }
+        PatientAccountCreatedEvent event = new PatientAccountCreatedEvent(
+                created.id(),
+                created.patientId(),
+                created.username(),
+                rawPassword,
+                created.fullName(),
+                created.email(),
+                Instant.now()
+        );
+        try {
+            rabbitTemplate.convertAndSend(exchange, patientAccountRoutingKey, event);
+        } catch (Exception ex) {
+            log.warn("Publication RabbitMQ ignorée pour le compte patient {} : {}",
+                    created.username(), ex.getMessage());
+        }
     }
 
     @Transactional

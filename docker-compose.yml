@@ -64,6 +64,7 @@ services:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
+      start_period: 45s
       retries: 10
 
   mailpit:
@@ -97,6 +98,8 @@ services:
     depends_on:
       postgres-auth:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       config-server:
         condition: service_healthy
       eureka-server:
@@ -110,6 +113,9 @@ services:
       DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_pw}
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret-change-me}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: ${RABBIT_USER:-guest}
+      RABBIT_PASSWORD: ${RABBIT_PASSWORD:-guest}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
       interval: 10s
@@ -210,8 +216,13 @@ services:
     # Pas de ports exposés en production
     environment:
       <<: *spring-common
-      MAIL_HOST: mailpit
-      MAIL_PORT: 1025
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@medvision.local}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
       RABBIT_HOST: rabbitmq
       RABBIT_USER: ${RABBIT_USER:-guest}
       RABBIT_PASSWORD: ${RABBIT_PASSWORD:-guest}

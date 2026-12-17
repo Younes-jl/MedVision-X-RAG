@@ -9,6 +9,8 @@ app:
     exchange: ${RABBIT_EXCHANGE:medvision.events}
     routing-key: ${RABBIT_ROUTING_KEY:analysis.completed}
     queue: ${RABBIT_QUEUE:medvision.notifications.queue}
+    patient-account-routing-key: ${RABBIT_PATIENT_ACCOUNT_ROUTING_KEY:patient.account.created}
+    patient-account-queue: ${RABBIT_PATIENT_ACCOUNT_QUEUE:medvision.patient-account.queue}
   mail:
     from: ${MAIL_FROM:noreply@medvision.local}
     default-recipient: ${NOTIFICATION_EMAIL:radiology@medvision.local}
